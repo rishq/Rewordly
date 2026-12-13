@@ -8,6 +8,7 @@ import com.rewordly.app.core.common.TimeProvider
 import com.rewordly.app.domain.model.LearningSession
 import com.rewordly.app.domain.model.ReviewRating
 import com.rewordly.app.domain.model.WordWithProgress
+import com.rewordly.app.domain.model.isGraduated
 import com.rewordly.app.domain.model.isUntouched
 import com.rewordly.app.domain.repository.SettingsRepository
 import com.rewordly.app.domain.repository.VocabularyRepository
@@ -18,10 +19,10 @@ import com.rewordly.app.domain.usecase.SubmitReviewAnswerUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.random.Random
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,8 @@ sealed interface LearnUiState {
         val index: Int get() = session.currentPosition
         val total: Int get() = session.total
         val completedCount: Int get() = session.completedCount
+        val cardKey: Pair<String, String> get() = session.sessionId to current.word.id
+        val hasOptions: Boolean get() = variants.size > 1
 
         /**
          * A word the user has never answered is triaged ("do you already know it?") instead of reviewed
@@ -73,7 +76,7 @@ sealed interface LearnUiState {
                 correctPick -> LearnPanel.OPTIONS
                 typeMismatch -> LearnPanel.VERDICT
                 answerMode == StudyMode.TYPE -> LearnPanel.TYPE
-                answerMode == StudyMode.OPTIONS -> LearnPanel.OPTIONS
+                answerMode == StudyMode.OPTIONS && hasOptions -> LearnPanel.OPTIONS
                 else -> LearnPanel.NONE
             }
     }
@@ -85,7 +88,7 @@ enum class LearnPanel { NONE, TYPE, OPTIONS, VERDICT }
 /**
  * How the user verifies the card. A word in progress shows the Russian translation, so the answer to
  * produce or check is the English word: See shows it, Type asks for it (with a letter hint), Options
- * offers choices. A brand new word has nothing to recall and only offers See.
+ * offers choices when the batch contains at least one distinct alternative.
  */
 enum class StudyMode { TYPE, SEE, OPTIONS }
 
@@ -128,6 +131,7 @@ private data class CardFlags(
 
 /** The words of a batch together with the ids they were loaded for. */
 private data class WordSet(
+    val sessionId: String?,
     val ids: List<String>,
     val words: List<WordWithProgress>,
 )
@@ -149,8 +153,7 @@ class LearnViewModel @Inject constructor(
     private var shownAt: Long = 0L
 
     /** The vocabulary as of the last card, so the next batch can be built without reading it again. */
-    private var preparedVocabulary: List<WordWithProgress>? = null
-    private var prepareJob: Job? = null
+    private var preparedVocabulary: Deferred<List<WordWithProgress>>? = null
 
     /**
      * Only the words the session actually uses. Observing the whole vocabulary meant every recorded view
@@ -162,9 +165,11 @@ class LearnViewModel @Inject constructor(
      * one for a moment, and the pair is what tells the two apart.
      */
     private val words = session
-        .map { it?.wordIds.orEmpty() }
-        .distinctUntilChanged()
-        .flatMapLatest { ids -> vocabularyRepository.observeWordsByIds(ids).map { WordSet(ids, it) } }
+        .distinctUntilChangedBy { it?.sessionId to it?.wordIds }
+        .flatMapLatest { batch ->
+            val ids = batch?.wordIds.orEmpty()
+            vocabularyRepository.observeWordsByIds(ids).map { WordSet(batch?.sessionId, ids, it) }
+        }
 
     /**
      * The queue is a batch of [settings.dailyGoal] cards; finishing one chains straight into the
@@ -183,15 +188,25 @@ class LearnViewModel @Inject constructor(
             val restored = session.value
             if (restored == null || restored.isFinished) startNewSession()
         }
-        // Every time a different card is shown, remember that the user saw it and start the timer.
+        // An empty tab may stay alive while the user adds words on another tab.
+        viewModelScope.launch {
+            session.map { it?.wordIds?.isEmpty() == true }.distinctUntilChanged().collect { empty ->
+                if (empty) {
+                    val language = settingsRepository.settings.first().learningLanguage
+                    vocabularyRepository.observeStudyIds(language).first { it.isNotEmpty() }
+                    startNewSession()
+                }
+            }
+        }
+        // The same word can appear on both sides of a batch boundary.
         viewModelScope.launch {
             uiState
-                .map { (it as? LearnUiState.Content)?.current?.word?.id }
+                .map { (it as? LearnUiState.Content)?.cardKey }
                 .distinctUntilChanged()
-                .collect { wordId ->
-                    if (wordId != null) {
+                .collect { card ->
+                    if (card != null) {
                         shownAt = timeProvider.nowMillis()
-                        vocabularyRepository.recordView(wordId)
+                        vocabularyRepository.recordView(card.second)
                     }
                 }
         }
@@ -200,7 +215,7 @@ class LearnViewModel @Inject constructor(
         viewModelScope.launch {
             uiState
                 .map { it as? LearnUiState.Content }
-                .distinctUntilChangedBy { it?.let { content -> content.index to content.total } }
+                .distinctUntilChangedBy { it?.cardKey }
                 .collect { content ->
                     if (content != null && content.total > 0 && content.index >= content.total - 1) {
                         prepareNextBatch()
@@ -210,9 +225,13 @@ class LearnViewModel @Inject constructor(
     }
 
     fun onEvent(event: LearnUiEvent) {
+        val state = uiState.value as? LearnUiState.Content ?: return
+        if (flags.value.isSubmitting || state.isSubmitting) return
+        if (state.session.sessionId != session.value?.sessionId) return
         when (event) {
             is LearnUiEvent.Answer -> answer(event.remembered)
             is LearnUiEvent.SelectMode -> {
+                if (event.mode == StudyMode.OPTIONS && !state.hasOptions) return
                 val current = flags.value
                 // All three modes stay available on every card, including a word the user meets for the
                 // first time: the user decides how to study it rather than being limited to a reveal.
@@ -228,7 +247,9 @@ class LearnViewModel @Inject constructor(
             is LearnUiEvent.TypeText -> flags.value = flags.value.copy(typed = event.text, typeMismatch = false)
             LearnUiEvent.TypeCheck -> typeCheck()
             LearnUiEvent.TypeHint -> hintNextLetter()
-            is LearnUiEvent.PickVariant -> pickVariant(event.text)
+            is LearnUiEvent.PickVariant -> {
+                if (state.hasOptions && event.text in state.variants) pickVariant(event.text)
+            }
             LearnUiEvent.Reveal -> flags.value = flags.value.copy(revealed = true)
             LearnUiEvent.ToggleSaved -> toggleSaved()
         }
@@ -242,16 +263,17 @@ class LearnViewModel @Inject constructor(
         val current = flags.value
         if (current.isSubmitting || current.correctPick) return
         if (isCorrectAnswer(text)) {
-            val wordId = (uiState.value as? LearnUiState.Content)?.current?.word?.id
+            val card = (uiState.value as? LearnUiState.Content)?.cardKey ?: return
             flags.value = current.copy(pickedVariant = text, correctPick = true, typeMismatch = false)
             viewModelScope.launch {
                 delay(VARIANT_FLASH_MILLIS)
                 // Let the green fade back out before the card changes, so the two motions never overlap.
-                if (flags.value.correctPick) flags.value = flags.value.copy(pickedVariant = null)
+                if ((uiState.value as? LearnUiState.Content)?.cardKey != card || !flags.value.correctPick) return@launch
+                flags.value = flags.value.copy(pickedVariant = null)
                 delay(VARIANT_SETTLE_MILLIS)
                 // Only this card may be answered: a swipe in the meantime may already have moved on.
                 val state = uiState.value as? LearnUiState.Content
-                if (state?.current?.word?.id == wordId && flags.value.correctPick) {
+                if (state?.cardKey == card && flags.value.correctPick) {
                     answer(remembered = true)
                 }
             }
@@ -327,9 +349,9 @@ class LearnViewModel @Inject constructor(
         val wrong = pool.asSequence()
             .map { it.word.text.trim() }
             .filter { it.isNotEmpty() && normalizeAnswer(it) != normalizeAnswer(correct) }
-            .distinct()
+            .distinctBy(::normalizeAnswer)
             .toList()
-        if (wrong.isEmpty()) return listOf(correct)
+        if (wrong.isEmpty()) return emptyList()
         val random = Random(current.word.id.hashCode() + position)
         val picks = wrong.shuffled(random).take(VARIANT_COUNT - 1)
         return (picks + correct).shuffled(random)
@@ -345,7 +367,7 @@ class LearnViewModel @Inject constructor(
         val state = uiState.value as? LearnUiState.Content ?: return
         if (flags.value.isSubmitting) return
         val word = state.current
-        val sessionId = session.value?.sessionId ?: return
+        val sessionId = state.session.sessionId
         val duration = (timeProvider.nowMillis() - shownAt).coerceIn(0, MAX_CARD_DURATION_MILLIS)
         flags.value = flags.value.copy(isSubmitting = true, submitFailed = false)
         viewModelScope.launch {
@@ -389,25 +411,11 @@ class LearnViewModel @Inject constructor(
         val current = session.value ?: return
         val completed = current.completedWordIds + wordId
         if (completed.size >= current.total) {
-            val prepared = preparedVocabulary
+            // Keep the current card locked until both the prefetch and the fresh membership check finish.
+            val prepared = preparedVocabulary?.await()
             preparedVocabulary = null
-            prepareJob?.cancel()
-            if (prepared != null) {
-                // The vocabulary for the next batch is already in hand, so the cards continue without
-                // a pause and without a loading screen in between.
-                val next = buildNextSession(current, prepared)
-                session.value = next.also(::persist)
-                flags.value = CardFlags()
-            } else {
-                // Nothing was prepared: the card stays on screen until the next batch is ready, so the
-                // app never shows a loading screen in the middle of a run.
-                flags.value = CardFlags().copy(isSubmitting = true)
-                viewModelScope.launch {
-                    val next = buildSession()
-                    session.value = next.also(::persist)
-                    flags.value = CardFlags()
-                }
-            }
+            val next = if (prepared != null) buildNextSession(current, prepared) else buildSession()
+            session.value = next.also(::persist)
             return
         }
         session.value = current.copy(
@@ -415,7 +423,6 @@ class LearnViewModel @Inject constructor(
             completedAt = null,
             currentPosition = current.currentPosition + 1,
         ).also(::persist)
-        flags.value = CardFlags()
     }
 
     /**
@@ -426,15 +433,12 @@ class LearnViewModel @Inject constructor(
      * read while the user is still on the last card, in the background.
      */
     private fun prepareNextBatch() {
-        if (prepareJob?.isActive == true) return
-        prepareJob = viewModelScope.launch {
+        if (preparedVocabulary != null) return
+        preparedVocabulary = viewModelScope.async {
             val language = settingsRepository.settings.first().learningLanguage
             // The repository maps the whole vocabulary off the main thread, so the card on screen does
             // not stutter while the next batch is being prepared.
-            val vocabulary = vocabularyRepository.observeWords(language).first()
-            // A cancelled preparation must not leave a stale vocabulary behind.
-            ensureActive()
-            preparedVocabulary = vocabulary
+            vocabularyRepository.observeWords(language).first()
         }
     }
 
@@ -451,6 +455,10 @@ class LearnViewModel @Inject constructor(
         val settings = settingsRepository.settings.first()
         val answered = vocabularyRepository.observeWordsByIds(current.wordIds).first().associateBy { it.word.id }
         val merged = vocabulary.map { word -> answered[word.word.id] ?: word }
+        val eligible = merged.filterNot { it.progress.isGraduated }.map { it.word.id }.toSet()
+        // Imports, restores or a change on another tab can invalidate the prefetched pool.
+        val liveIds = vocabularyRepository.observeStudyIds(settings.learningLanguage).first()
+        if (eligible != liveIds.toSet()) return startLearningSession(settings.learningLanguage, settings.dailyGoal)
         return startLearningSession.build(merged, settings.dailyGoal)
     }
 
@@ -470,10 +478,10 @@ class LearnViewModel @Inject constructor(
         previous: LearnUiState,
     ): LearnUiState {
         if (current == null) return LearnUiState.Loading
-        if (wordSet.ids != current.wordIds) {
+        if (wordSet.sessionId != current.sessionId || wordSet.ids != current.wordIds) {
             // The words on hand still belong to the previous batch: the card that is on screen stays,
             // so a finished batch does not flash an empty screen while the new words are on their way.
-            return (previous as? LearnUiState.Content) ?: LearnUiState.Loading
+            return (previous as? LearnUiState.Content)?.copy(isSubmitting = true) ?: LearnUiState.Loading
         }
         val ordered = orderOf(current, wordSet.words)
         if (ordered.isEmpty()) return LearnUiState.Empty

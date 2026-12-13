@@ -1,5 +1,8 @@
 package com.rewordly.app.core.datastore
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.rewordly.app.domain.model.AiProvider
 import com.rewordly.app.domain.model.AiSettings
 import com.rewordly.app.testing.FakeSecretCipher
@@ -14,10 +17,30 @@ import org.junit.Test
 class AiPreferencesDataSourceTest {
     private val store = InMemoryPreferencesDataStore()
     private val cipher = FakeSecretCipher()
-    private val source = AiPreferencesDataSource(store, cipher)
+    private val device = InMemoryPreferencesDataStore()
+    private val source = AiPreferencesDataSource(store, device, cipher)
 
     /** Everything actually written to preferences, whatever it is keyed under. */
-    private suspend fun storedValues(): List<String> = store.data.first().asMap().values.filterIsInstance<String>()
+    private suspend fun storedValues(): List<String> = device.data.first().asMap().values.filterIsInstance<String>()
+
+    @Test
+    fun migration_keepsTheExistingKeyLocalAndPreservesOtherSettings() = runTest {
+        val provider = stringPreferencesKey("ai_provider")
+        device.edit {
+            it[provider] = AiProvider.OPENAI.name
+            it[stringPreferencesKey("ai_api_key_encrypted")] = cipher.encrypt(API_KEY)
+        }
+        val migration = SettingsMigration(device)
+        assertTrue(migration.shouldMigrate(emptyPreferences()))
+        store.updateData { migration.migrate(it) }
+        assertEquals(setOf(provider), store.data.first().asMap().keys)
+        migration.cleanUp()
+        assertFalse(migration.shouldMigrate(store.data.first()))
+        assertEquals(API_KEY, source.settings.first().apiKey)
+        val restored = AiPreferencesDataSource(store, InMemoryPreferencesDataStore(), cipher).settings.first()
+        assertEquals(AiProvider.OPENAI, restored.provider)
+        assertEquals("", restored.apiKey)
+    }
 
     @Test
     fun anEmptyStore_readsAsUnconfigured() = runTest {
@@ -27,6 +50,7 @@ class AiPreferencesDataSourceTest {
     @Test
     fun theKeyIsNeverWrittenInTheClear() = runTest {
         source.setApiKey(API_KEY)
+        assertTrue(store.data.first().asMap().isEmpty())
         assertFalse("the raw key reached preferences", storedValues().contains(API_KEY))
         assertTrue("nothing was encrypted", storedValues().any { it.startsWith("enc:") })
     }

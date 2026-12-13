@@ -20,14 +20,17 @@ import com.rewordly.app.domain.model.WordKeys
 import com.rewordly.app.domain.model.WordProgress
 import com.rewordly.app.domain.model.WordStatus
 import com.rewordly.app.domain.model.WordWithProgress
+import com.rewordly.app.domain.model.isGraduated
 import com.rewordly.app.domain.repository.ProgressRepository
 import com.rewordly.app.domain.repository.ReviewRepository
 import com.rewordly.app.domain.repository.SettingsRepository
 import com.rewordly.app.domain.repository.VocabularyRepository
 import java.time.DayOfWeek
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 /** In-memory [VocabularyRepository] for ViewModel tests. */
 class FakeVocabularyRepository(words: List<WordWithProgress>) : VocabularyRepository {
@@ -45,10 +48,15 @@ class FakeVocabularyRepository(words: List<WordWithProgress>) : VocabularyReposi
 
     /** How often the whole vocabulary was read: it is the slow part of starting a batch. */
     var vocabularyReads = 0
+    var vocabularyGate: CompletableDeferred<Unit>? = null
 
     override fun observeWords(language: LearningLanguage): Flow<List<WordWithProgress>> {
         vocabularyReads++
-        return items.map { list -> failure?.let { throw it } ?: list }
+        return items.onStart { vocabularyGate?.await() }.map { list -> failure?.let { throw it } ?: list }
+    }
+
+    override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> = items.map { list ->
+        list.filter { it.word.language == language && !it.progress.isGraduated }.map { it.word.id }
     }
 
     override fun observeWordsByIds(ids: List<String>): Flow<List<WordWithProgress>> {

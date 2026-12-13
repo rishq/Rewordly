@@ -19,6 +19,15 @@ interface WordDao {
     @Query("SELECT COUNT(*) FROM words WHERE language = :language")
     fun observeCount(language: String): Flow<Int>
 
+    @Query(
+        """
+        SELECT words.id FROM words
+        LEFT JOIN word_progress ON word_progress.word_id = words.id
+        WHERE words.language = :language AND (word_progress.status IS NULL OR word_progress.status != 'LEARNED')
+        """,
+    )
+    fun observeStudyIds(language: String): Flow<List<String>>
+
     @Transaction
     @Query("SELECT * FROM words WHERE language = :language ORDER BY created_at ASC, text ASC")
     fun observeAll(language: String): Flow<List<PopulatedWord>>

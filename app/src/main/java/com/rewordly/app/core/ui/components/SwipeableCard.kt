@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -61,7 +62,8 @@ fun SwipeableCard(
     val motionEnabled = rememberMotionEnabled()
     // Keyed on the card, so a new word (or a failed answer) starts centred without a frame of stale offset.
     val offset = remember(resetKey) { Animatable(0f) }
-    val scope = rememberCoroutineScope()
+    // Cancel an outgoing fling if another action advances the card before its animation finishes.
+    val scope = key(resetKey) { rememberCoroutineScope() }
     val scheme = MaterialTheme.colorScheme
     val actions = remember(leftLabel, rightLabel, onSwipeLeft, onSwipeRight) {
         listOf(
@@ -78,7 +80,7 @@ fun SwipeableCard(
 
     Box(
         modifier = modifier
-            .semantics { customActions = actions }
+            .semantics { customActions = if (enabled) actions else emptyList() }
             .pointerInput(enabled, resetKey) {
                 if (!enabled) return@pointerInput
                 val velocityTracker = VelocityTracker()

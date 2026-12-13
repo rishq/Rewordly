@@ -20,6 +20,7 @@ import com.rewordly.app.testing.MainDispatcherRule
 import com.rewordly.app.testing.TestTimeProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -30,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LearnViewModelTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
@@ -101,6 +103,68 @@ class LearnViewModelTest {
         // The last card is on screen, so the vocabulary for the next batch is already read. Reading it
         // at the boundary is what used to freeze the app for a second or two every ten words.
         assertTrue(repository.vocabularyReads > readsAtStart)
+    }
+
+    @Test
+    fun lastCard_staysLockedUntilSlowPrefetchFinishes() = runTest {
+        val vm = viewModel()
+        val gate = CompletableDeferred<Unit>()
+        repository.vocabularyGate = gate
+        repeat(3) { vm.onEvent(LearnUiEvent.Answer(remembered = true)) }
+        assertTrue(vm.content().isSubmitting)
+        vm.onEvent(LearnUiEvent.Answer(remembered = false))
+        assertEquals(3, reviews.learned.size)
+        assertTrue(reviews.submissions.isEmpty())
+        time.advanceMillis(1000)
+        gate.complete(Unit)
+        assertFalse(vm.content().isSubmitting)
+        assertEquals(1, vm.content().total)
+    }
+
+    @Test
+    fun wordAddedAfterPrefetch_isInTheNextBatch() = runTest {
+        repository.items.value = words.take(1)
+        val vm = viewModel()
+        repository.items.value = words.take(2)
+        time.advanceMillis(1000)
+        vm.onEvent(LearnUiEvent.Answer(remembered = true))
+        assertEquals(words[1].word.id, vm.currentId())
+    }
+
+    @Test
+    fun emptyTab_startsLearningWhenAWordIsAdded() = runTest {
+        repository.items.value = emptyList()
+        val vm = viewModel()
+        assertEquals(LearnUiState.Empty, vm.uiState.value)
+        repository.items.value = words.take(1)
+        assertEquals(words.first().word.id, vm.currentId())
+    }
+
+    @Test
+    fun sameWordInConsecutiveBatches_startsANewTimerAndCountsAnotherView() = runTest {
+        repository.items.value = words.take(1)
+        val vm = viewModel()
+        val first = vm.content().cardKey
+        time.advanceMillis(1000)
+        vm.onEvent(LearnUiEvent.Answer(remembered = false))
+        assertTrue(first != vm.content().cardKey)
+        assertEquals(2, repository.views.value)
+        time.advanceMillis(2000)
+        vm.onEvent(LearnUiEvent.Answer(remembered = true))
+        assertEquals(2000L, reviews.submissions.single().durationMs)
+    }
+
+    @Test
+    fun aSingleChoice_cannotBeUsedToPassACard() = runTest {
+        repository.items.value = words.take(1)
+        val vm = viewModel()
+        assertFalse(vm.content().hasOptions)
+        vm.onEvent(LearnUiEvent.SelectMode(StudyMode.OPTIONS))
+        assertEquals(LearnPanel.NONE, vm.content().panel)
+        vm.onEvent(LearnUiEvent.PickVariant(vm.correctAnswer()))
+        advanceUntilIdle()
+        assertTrue(reviews.learned.isEmpty())
+        assertTrue(reviews.submissions.isEmpty())
     }
 
     @Test

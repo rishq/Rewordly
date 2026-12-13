@@ -153,7 +153,7 @@ fun LearnContent(
                     onSwipeLeft = { onEvent(LearnUiEvent.Answer(remembered = true)) },
                     onSwipeRight = { onEvent(LearnUiEvent.Answer(remembered = false)) },
                     enabled = !state.isSubmitting && !state.correctPick,
-                    resetKey = state.current.word.id,
+                    resetKey = state.cardKey to state.submitFailed,
                     modifier = Modifier
                         .widthIn(max = Dimens.maxContentWidth)
                         .fillMaxWidth(),
@@ -430,7 +430,8 @@ private fun LearnModeSelector(state: LearnUiState.Content, onEvent: (LearnUiEven
         ModeButton(
             label = optionsLabel,
             icon = Icons.Outlined.GridView,
-            selected = state.answerMode == StudyMode.OPTIONS,
+            selected = state.hasOptions && state.answerMode == StudyMode.OPTIONS,
+            enabled = state.hasOptions,
             onClick = { onEvent(LearnUiEvent.SelectMode(StudyMode.OPTIONS)) },
             modifier = Modifier.weight(1f),
         )
@@ -444,11 +445,16 @@ private fun ModeButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = tween<Color>(motionMillis(150))
     val content by animateColorAsState(
-        targetValue = if (selected) scheme.primary else scheme.onSurface,
+        targetValue = when {
+            !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+            selected -> scheme.primary
+            else -> scheme.onSurface
+        },
         animationSpec = motion,
         label = "mode-content",
     )
@@ -459,6 +465,7 @@ private fun ModeButton(
     )
     Surface(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.semantics { contentDescription = label },
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
@@ -536,7 +543,7 @@ private fun LearnOptionsPanel(state: LearnUiState.Content, onEvent: (LearnUiEven
         // The options belong to one card. Without the key the buttons are reused from card to card, and
         // the green flash of the previous card keeps fading into a button of the next one, which looks
         // like a wrong answer being marked as the right one.
-        key(state.current.word.id) {
+        key(state.cardKey) {
             // Rows of two equal cells; a trailing spacer keeps an odd last cell the same width as the rest,
             // so the grid never stretches one lonely option across the full line.
             state.variants.chunked(OPTION_COLUMNS).forEach { rowVariants ->

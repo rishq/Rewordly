@@ -118,6 +118,8 @@ private class RacingVocabulary : VocabularyRepository {
 
     override fun observeWords(language: LearningLanguage): Flow<List<WordWithProgress>> = flowOf(emptyList())
 
+    override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> = flowOf(emptyList())
+
     override fun observeWordsByIds(ids: List<String>): Flow<List<WordWithProgress>> = flowOf(emptyList())
 
     override fun observeRecentWords(language: LearningLanguage, limit: Int): Flow<List<WordWithProgress>> =

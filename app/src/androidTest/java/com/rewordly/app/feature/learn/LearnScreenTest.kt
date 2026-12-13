@@ -1,5 +1,6 @@
 package com.rewordly.app.feature.learn
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -51,6 +52,8 @@ class LearnScreenTest {
         typeMismatch: Boolean = false,
         pickedVariant: String? = null,
         correctPick: Boolean = false,
+        variants: List<String> = items.map { it.word.text },
+        failed: () -> Boolean = { false },
     ) {
         val progress = if (firstEncounter) {
             WordProgress(items[position].word.id)
@@ -63,7 +66,7 @@ class LearnScreenTest {
                     session = session.copy(currentPosition = position),
                     items = items,
                     current = items[position].copy(progress = progress),
-                    variants = items.map { it.word.text },
+                    variants = variants,
                     answerMode = answerMode,
                     typed = typed,
                     typeMismatch = typeMismatch,
@@ -71,7 +74,7 @@ class LearnScreenTest {
                     correctPick = correctPick,
                     revealed = revealed,
                     isSubmitting = submitting,
-                    submitFailed = false,
+                    submitFailed = failed(),
                 ),
                 onEvent = { events += it },
                 onOpenWord = { openedWordId = it },
@@ -201,22 +204,22 @@ class LearnScreenTest {
     @Test
     fun aBrandNewWord_asksWhetherItIsAlreadyKnown() {
         show(firstEncounter = true)
-        compose.onNodeWithText(uiString(R.string.study_answer_known)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(uiString(R.string.study_answer_study)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.study_answer_known)).assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.study_answer_study)).assertIsDisplayed()
     }
 
     @Test
     fun aWordInProgress_asksWhetherItWasRemembered() {
         show(firstEncounter = false)
-        compose.onNodeWithText(uiString(R.string.study_answer_remembered)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(uiString(R.string.study_answer_forgot)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.study_answer_remembered)).assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.study_answer_forgot)).assertIsDisplayed()
     }
 
     @Test
     fun answerBar_reportsRememberedAndForgotten() {
         show(firstEncounter = false)
-        compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).performScrollTo().performClick()
-        compose.onNodeWithTag(ANSWER_FORGOT_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).performClick()
+        compose.onNodeWithTag(ANSWER_FORGOT_TAG).performClick()
         assertEquals(
             listOf(LearnUiEvent.Answer(remembered = true), LearnUiEvent.Answer(remembered = false)),
             events,
@@ -242,10 +245,29 @@ class LearnScreenTest {
     }
 
     @Test
+    fun withoutDistractors_optionsStayVisibleButDisabled() {
+        show(variants = emptyList())
+        compose.onNodeWithContentDescription(uiString(R.string.learn_mode_options))
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun failedSwipe_returnsTheSameCardToTheScreen() {
+        val failed = mutableStateOf(false)
+        show(firstEncounter = false, failed = { failed.value })
+        val card = compose.onNodeWithText(items[0].word.translation.text, useUnmergedTree = true)
+        card.performTouchInput { swipeLeft() }
+        compose.waitUntil(timeoutMillis = WAIT_MILLIS) { events.isNotEmpty() }
+        compose.runOnIdle { failed.value = true }
+        card.assertIsDisplayed()
+    }
+
+    @Test
     fun whileSaving_bothAnswersAreDisabled() {
         show(submitting = true)
-        compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag(ANSWER_FORGOT_TAG).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).assertIsNotEnabled()
+        compose.onNodeWithTag(ANSWER_FORGOT_TAG).assertIsNotEnabled()
     }
 
     /** Saving and the full entry share one overflow menu in the corner of the card. */

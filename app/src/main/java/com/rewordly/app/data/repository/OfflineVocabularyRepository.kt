@@ -131,6 +131,8 @@ class OfflineVocabularyRepository @Inject constructor(
         // the main thread.
         wordDao.observeAll(language.tag).map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
 
+    override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> = wordDao.observeStudyIds(language.tag)
+
     override fun observeWordsByIds(ids: List<String>): Flow<List<WordWithProgress>> = if (ids.isEmpty()) {
         flowOf(emptyList())
     } else {

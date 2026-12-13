@@ -12,6 +12,9 @@ interface VocabularyRepository {
 
     fun observeWords(language: LearningLanguage): Flow<List<WordWithProgress>>
 
+    /** Current study pool without loading every example or definition. */
+    fun observeStudyIds(language: LearningLanguage): Flow<List<String>>
+
     /**
      * Only the words in [ids]. A learning session knows its own word ids, so it reads those rows instead of
      * re-hydrating the whole vocabulary every time a card is answered.

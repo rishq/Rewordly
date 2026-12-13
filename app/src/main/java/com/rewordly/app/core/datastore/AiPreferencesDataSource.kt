@@ -14,11 +14,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /**
- * Reads and writes the user's own AI provider settings, in the same preferences file as everything else.
+ * The provider and model can be restored on another device. The encrypted key stays on this one.
  *
  * The API key is run through [SecretCipher] before it is stored, so the preferences file never holds it in the
  * clear. This is deliberately a separate data source from [UserPreferencesDataSource]: the rest of the app has no
@@ -27,17 +27,18 @@ import kotlinx.coroutines.flow.map
 @Singleton
 class AiPreferencesDataSource @Inject constructor(
     private val dataStore: DataStore<Preferences>,
+    @DevicePreferences private val device: DataStore<Preferences>,
     private val cipher: SecretCipher,
 ) {
-    private val preferences: Flow<Preferences> = dataStore.data.catch { e ->
+    private fun DataStore<Preferences>.readPreferences(): Flow<Preferences> = data.catch { e ->
         if (e is IOException) emit(emptyPreferences()) else throw e
     }
 
-    val settings: Flow<AiSettings> = preferences.map { prefs ->
+    val settings: Flow<AiSettings> = combine(dataStore.readPreferences(), device.readPreferences()) { prefs, local ->
         AiSettings(
             provider = AiProvider.fromName(prefs[Keys.PROVIDER]),
             model = prefs[Keys.MODEL].orEmpty(),
-            apiKey = prefs[Keys.API_KEY]?.let(cipher::decrypt).orEmpty(),
+            apiKey = local[encryptedApiKey]?.let(cipher::decrypt).orEmpty(),
         )
     }.distinctUntilChanged()
 
@@ -57,9 +58,9 @@ class AiPreferencesDataSource @Inject constructor(
     }
 
     /** Trims surrounding whitespace, which a pasted key usually picks up, and encrypts the rest. */
-    suspend fun setApiKey(apiKey: String?) = edit { prefs ->
+    suspend fun setApiKey(apiKey: String?) = device.edit { prefs ->
         val trimmed = apiKey?.trim().orEmpty()
-        if (trimmed.isEmpty()) prefs.remove(Keys.API_KEY) else prefs[Keys.API_KEY] = cipher.encrypt(trimmed)
+        if (trimmed.isEmpty()) prefs.remove(encryptedApiKey) else prefs[encryptedApiKey] = cipher.encrypt(trimmed)
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) = dataStore.edit(block)
@@ -67,6 +68,5 @@ class AiPreferencesDataSource @Inject constructor(
     private object Keys {
         val PROVIDER = stringPreferencesKey("ai_provider")
         val MODEL = stringPreferencesKey("ai_model")
-        val API_KEY = stringPreferencesKey("ai_api_key_encrypted")
     }
 }

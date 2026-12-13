@@ -24,6 +24,7 @@ import com.rewordly.app.domain.model.WordStatus
 import com.rewordly.app.domain.repository.SeedPackTracker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /** In-memory stand-ins for the Room DAOs, so repository logic can be tested on the JVM. */
@@ -49,6 +50,11 @@ class FakeWordDao(words: List<Word> = emptyList()) : WordDao {
 
     override fun observeCount(language: String): Flow<Int> =
         entities.map { list -> list.count { it.language == language } }
+
+    override fun observeStudyIds(language: String): Flow<List<String>> = combine(entities, progress) { words, states ->
+        val learned = states.filter { it.status == WordStatus.LEARNED.name }.map { it.wordId }.toSet()
+        words.filter { it.language == language && it.id !in learned }.map { it.id }
+    }
 
     override fun observeAll(language: String): Flow<List<PopulatedWord>> =
         entities.map { list -> list.filter { it.language == language }.sortedBy { it.createdAt }.map(::populate) }
