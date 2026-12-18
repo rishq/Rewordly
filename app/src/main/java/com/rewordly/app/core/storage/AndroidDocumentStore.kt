@@ -8,7 +8,6 @@ import com.rewordly.app.core.common.AppError
 import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.FileProblem
 import dagger.hilt.android.qualifiers.ApplicationContext
-import okio.Buffer
 import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
@@ -16,6 +15,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okio.Buffer
 
 /**
  * [DocumentStore] on top of the Storage Access Framework.
@@ -64,26 +64,24 @@ class AndroidDocumentStore @Inject constructor(
         }
     }
 
-    override suspend fun write(
-        handle: String,
-        write: (java.io.OutputStream) -> Unit,
-    ): AppResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            // "wt" truncates, so a shorter export never leaves the tail of the previous one behind.
-            val stream = context.contentResolver.openOutputStream(Uri.parse(handle), "wt")
-                ?: return@withContext AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED))
-            stream.use(write)
-            AppResult.Success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED, e))
-        } catch (e: SecurityException) {
-            AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED, e))
-        } catch (e: IllegalArgumentException) {
-            AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED, e))
+    override suspend fun write(handle: String, write: (java.io.OutputStream) -> Unit): AppResult<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                // "wt" truncates, so a shorter export never leaves the tail of the previous one behind.
+                val stream = context.contentResolver.openOutputStream(Uri.parse(handle), "wt")
+                    ?: return@withContext AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED))
+                stream.use(write)
+                AppResult.Success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED, e))
+            } catch (e: SecurityException) {
+                AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED, e))
+            } catch (e: IllegalArgumentException) {
+                AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED, e))
+            }
         }
-    }
 
     private fun <T> queryMetadata(handle: String, read: (Cursor) -> T?): T? = try {
         context.contentResolver.query(

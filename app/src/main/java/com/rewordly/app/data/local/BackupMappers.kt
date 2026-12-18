@@ -11,12 +11,12 @@ import com.rewordly.app.domain.model.BackupProgress
 import com.rewordly.app.domain.model.BackupReviewLog
 import com.rewordly.app.domain.model.BackupSettings
 import com.rewordly.app.domain.model.BackupWord
-import com.rewordly.app.domain.model.UserSettings
-import com.rewordly.app.domain.model.InterfaceLanguage
-import com.rewordly.app.domain.model.ThemeMode
 import com.rewordly.app.domain.model.Difficulty
+import com.rewordly.app.domain.model.InterfaceLanguage
 import com.rewordly.app.domain.model.LearningGoal
+import com.rewordly.app.domain.model.ThemeMode
 import com.rewordly.app.domain.model.TopicPreset
+import com.rewordly.app.domain.model.UserSettings
 
 /**
  * Conversions between the Room rows and the backup file.

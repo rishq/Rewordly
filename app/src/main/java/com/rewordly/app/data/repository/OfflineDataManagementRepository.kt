@@ -1,10 +1,6 @@
 package com.rewordly.app.data.repository
 
 import com.rewordly.app.BuildConfig
-import com.rewordly.app.domain.model.BackupIssue
-import com.rewordly.app.domain.service.PreparedBackup
-import com.rewordly.app.domain.service.VocabularyExport
-import okio.Buffer
 import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.IdProvider
 import com.rewordly.app.core.common.TimeProvider
@@ -23,6 +19,7 @@ import com.rewordly.app.data.local.toBackup
 import com.rewordly.app.data.local.toDomain
 import com.rewordly.app.data.local.toEntity
 import com.rewordly.app.domain.model.BackupDecodeResult
+import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupPreview
 import com.rewordly.app.domain.model.BackupWord
 import com.rewordly.app.domain.model.DataStats
@@ -47,6 +44,8 @@ import com.rewordly.app.domain.repository.RestoreOutcome
 import com.rewordly.app.domain.repository.SettingsRepository
 import com.rewordly.app.domain.service.BackupCodec
 import com.rewordly.app.domain.service.DuplicateDetector
+import com.rewordly.app.domain.service.PreparedBackup
+import com.rewordly.app.domain.service.VocabularyExport
 import com.rewordly.app.domain.service.VocabularyExporter
 import com.rewordly.app.domain.service.VocabularyImportParser
 import javax.inject.Inject
@@ -54,6 +53,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import okio.Buffer
 
 /**
  * Everything the data-management screen needs, entirely on device.
@@ -181,7 +181,10 @@ class OfflineDataManagementRepository @Inject constructor(
         backupCodec.prepare(backup)
     }
 
-    override suspend fun restoreBackup(content: VocabularyBackup, strategy: RestoreStrategy): AppResult<RestoreOutcome> = onIo {
+    override suspend fun restoreBackup(
+        content: VocabularyBackup,
+        strategy: RestoreStrategy,
+    ): AppResult<RestoreOutcome> = onIo {
         backupCodec.validate(content)?.let { return@onIo RestoreOutcome.Rejected(it) }
         if (strategy == RestoreStrategy.REPLACE) {
             val ids = content.words.mapTo(HashSet()) { it.id }

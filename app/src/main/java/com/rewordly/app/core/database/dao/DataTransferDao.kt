@@ -49,7 +49,11 @@ data class RestoreWriteResult(
 interface DataTransferDao {
     @Transaction
     suspend fun backupSnapshot(): TransferSnapshot = TransferSnapshot(
-        allWords(), allExamples(), allProgress(), allReviewLogs(), allActivity(),
+        allWords(),
+        allExamples(),
+        allProgress(),
+        allReviewLogs(),
+        allActivity(),
     )
 
     // ------------------------------------------------------------------ reads

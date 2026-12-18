@@ -9,17 +9,17 @@ import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupPreview
 import com.rewordly.app.domain.model.DataStats
 import com.rewordly.app.domain.model.DataTransferLimits
-import com.rewordly.app.domain.model.VocabularyBackup
-import com.rewordly.app.domain.service.PreparedBackup
 import com.rewordly.app.domain.model.DuplicatePolicy
 import com.rewordly.app.domain.model.ImportPreview
 import com.rewordly.app.domain.model.ImportSummary
 import com.rewordly.app.domain.model.RestoreStrategy
 import com.rewordly.app.domain.model.RestoreSummary
+import com.rewordly.app.domain.model.VocabularyBackup
 import com.rewordly.app.domain.model.VocabularyFileFormat
 import com.rewordly.app.domain.repository.BackupInspection
 import com.rewordly.app.domain.repository.DataManagementRepository
 import com.rewordly.app.domain.repository.RestoreOutcome
+import com.rewordly.app.domain.service.PreparedBackup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -194,7 +194,11 @@ class DataManagementViewModel @Inject constructor(
             ExportKind.BACKUP -> when (val result = repository.exportBackup()) {
                 is AppResult.Failure -> return@start fail(result.error)
                 is AppResult.Success -> when (val backup = result.data) {
-                    is PreparedBackup.Invalid -> return@start update { copy(outcome = DataOutcome.BackupRejected(backup.issue)) }
+                    is PreparedBackup.Invalid -> return@start update {
+                        copy(
+                            outcome = DataOutcome.BackupRejected(backup.issue),
+                        )
+                    }
                     is PreparedBackup.Ready -> documentStore.write(handle) { backup.bytes.writeTo(it) }
                 }
             }

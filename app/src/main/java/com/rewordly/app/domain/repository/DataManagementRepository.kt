@@ -1,10 +1,6 @@
 package com.rewordly.app.domain.repository
 
 import com.rewordly.app.core.common.AppResult
-import com.rewordly.app.domain.model.VocabularyBackup
-import com.rewordly.app.domain.service.PreparedBackup
-import com.rewordly.app.domain.service.VocabularyExport
-import okio.Buffer
 import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupPreview
 import com.rewordly.app.domain.model.DataStats
@@ -13,7 +9,11 @@ import com.rewordly.app.domain.model.ImportPreview
 import com.rewordly.app.domain.model.ImportSummary
 import com.rewordly.app.domain.model.RestoreStrategy
 import com.rewordly.app.domain.model.RestoreSummary
+import com.rewordly.app.domain.model.VocabularyBackup
 import com.rewordly.app.domain.model.VocabularyFileFormat
+import com.rewordly.app.domain.service.PreparedBackup
+import com.rewordly.app.domain.service.VocabularyExport
+import okio.Buffer
 
 /**
  * Import, export and backup of the local learning data.

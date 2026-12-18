@@ -12,7 +12,6 @@ import com.rewordly.app.core.common.AppResult
 interface DocumentStore {
     suspend fun readBytes(handle: String, maxBytes: Long): AppResult<okio.Buffer>
 
-
     /** A human readable file name, when the provider reports one. Never used for validation. */
     suspend fun displayName(handle: String): String?
 

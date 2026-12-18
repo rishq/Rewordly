@@ -11,13 +11,12 @@ import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.DuplicateKind
 import com.rewordly.app.domain.model.DuplicatePolicy
 import com.rewordly.app.domain.model.RestoreStrategy
+import com.rewordly.app.domain.model.VocabularyBackup
 import com.rewordly.app.domain.model.VocabularyFileFormat
 import com.rewordly.app.domain.repository.BackupInspection
 import com.rewordly.app.domain.repository.RestoreOutcome
 import com.rewordly.app.domain.service.BackupCodec
 import com.rewordly.app.domain.service.PreparedBackup
-import com.rewordly.app.domain.model.VocabularyBackup
-import okio.Buffer
 import com.rewordly.app.domain.service.VocabularyExport
 import com.rewordly.app.domain.service.VocabularyExporter
 import com.rewordly.app.domain.service.VocabularyImportParser
@@ -27,6 +26,7 @@ import com.rewordly.app.testing.SequentialIdProvider
 import com.rewordly.app.testing.TestTimeProvider
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -449,7 +449,9 @@ class OfflineDataManagementRepositoryTest {
     )
 
     /** Builds a backup document by hand, so a test can describe exactly what a file claims to hold. */
-    private fun backupJson(words: String, progress: String = "", reviewLog: String = ""): VocabularyBackup = json.decodeFromString("""
+    private fun backupJson(words: String, progress: String = "", reviewLog: String = ""): VocabularyBackup =
+        json.decodeFromString(
+            """
         {
           "schemaVersion": 1,
           "createdAt": 1700000000000,
@@ -459,7 +461,8 @@ class OfflineDataManagementRepositoryTest {
           "reviewLog": [${reviewLog.ifBlank { "" }}],
           "activity": []
         }
-    """.trimIndent())
+            """.trimIndent(),
+        )
 
     private fun <T> AppResult<T>.value(): T = (this as AppResult.Success<T>).data
 

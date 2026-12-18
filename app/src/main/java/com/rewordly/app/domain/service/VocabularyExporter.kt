@@ -4,6 +4,7 @@ import com.rewordly.app.domain.model.BackupDecodeResult
 import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupLimits
 import com.rewordly.app.domain.model.BackupWord
+import com.rewordly.app.domain.model.DataTransferLimits
 import com.rewordly.app.domain.model.VocabularyBackup
 import com.rewordly.app.domain.model.WordWithProgress
 import javax.inject.Inject
@@ -11,7 +12,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import okio.Buffer
-import com.rewordly.app.domain.model.DataTransferLimits
 
 /**
  * Writes the vocabulary out as CSV or JSON, and reads a full backup back in.
@@ -121,7 +121,11 @@ class BackupCodec @Inject constructor(private val json: Json) {
         if (bytes.size > DataTransferLimits.MAX_BACKUP_BYTES) return BackupDecodeResult.Invalid(BackupIssue.TOO_LARGE)
         if (bytes.rangeEquals(0, okio.ByteString.of(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte()))) bytes.skip(3)
         while (bytes.size > 0 && bytes[0].toInt().toChar().isWhitespace()) bytes.skip(1)
-        if (bytes.size == 0L || bytes[0].toInt().toChar() !in "{[") return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
+        if (bytes.size == 0L || bytes[0].toInt().toChar() !in "{[") {
+            return BackupDecodeResult.Invalid(
+                BackupIssue.UNREADABLE,
+            )
+        }
         // Distinguish a truncated file from an unrelated JSON document without parsing a second tree.
         var last = bytes.size - 1
         while (last > 0 && bytes[last].toInt().toChar().isWhitespace()) last--
@@ -149,7 +153,9 @@ class BackupCodec @Inject constructor(private val json: Json) {
         }
         if (backup.progress.hasDuplicates { it.wordId } || backup.activity.hasDuplicates { it.day } ||
             backup.reviewLog.hasDuplicates { Triple(it.sessionId, it.wordId, it.kind) }
-        ) return BackupIssue.UNREADABLE
+        ) {
+            return BackupIssue.UNREADABLE
+        }
         return null
     }
 
@@ -169,7 +175,6 @@ class BackupCodec @Inject constructor(private val json: Json) {
         definitionTranslation.length > max ||
         topic.length > max ||
         examples.any { it.text.length > max || it.translation.length > max }
-
 }
 
 sealed interface PreparedBackup {
