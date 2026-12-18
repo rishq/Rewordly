@@ -7,11 +7,11 @@ import com.rewordly.app.domain.model.BackupWord
 import com.rewordly.app.domain.model.VocabularyBackup
 import com.rewordly.app.domain.model.WordWithProgress
 import javax.inject.Inject
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import okio.Buffer
+import com.rewordly.app.domain.model.DataTransferLimits
 
 /**
  * Writes the vocabulary out as CSV or JSON, and reads a full backup back in.
@@ -23,48 +23,45 @@ import kotlinx.serialization.json.JsonPrimitive
 class VocabularyExporter @Inject constructor(private val json: Json) {
 
     /** One row per word, header first. An empty vocabulary still produces a valid, header-only file. */
-    fun exportCsv(words: List<WordWithProgress>): String {
-        val rows = buildList {
-            add(CSV_HEADER)
-            words.forEach { item ->
-                add(
-                    listOf(
-                        item.word.text,
-                        item.word.translation.text,
-                        item.word.partOfSpeech.name,
-                        item.word.definition,
-                        item.word.definitionTranslation,
-                        item.word.examples.joinToString(EXAMPLE_SEPARATOR) { it.text },
-                        item.word.examples.joinToString(EXAMPLE_SEPARATOR) { it.translation },
-                        item.word.topic,
-                        item.word.difficulty.name,
-                        item.word.pronunciation,
-                    ),
-                )
-            }
+    fun exportCsv(words: List<WordWithProgress>) = VocabularyExport { output ->
+        output.write(CsvCodec.write(listOf(CSV_HEADER)))
+        for (item in words) {
+            val word = item.word
+            val row = listOf(
+                word.text,
+                word.translation.text,
+                word.partOfSpeech.name,
+                word.definition,
+                word.definitionTranslation,
+                word.examples.joinToString(EXAMPLE_SEPARATOR) { it.text },
+                word.examples.joinToString(EXAMPLE_SEPARATOR) { it.translation },
+                word.topic,
+                word.difficulty.name,
+                word.pronunciation,
+            )
+            output.write(CsvCodec.write(listOf(row)))
         }
-        return CsvCodec.write(rows)
     }
 
-    fun exportJson(words: List<WordWithProgress>): String = json.encodeToString(
-        ImportJsonFile.serializer(),
-        ImportJsonFile(
-            version = EXPORT_VERSION,
-            words = words.map { item ->
-                ImportJsonWord(
-                    word = item.word.text,
-                    translation = item.word.translation.text,
-                    partOfSpeech = item.word.partOfSpeech.name,
-                    definition = item.word.definition,
-                    definitionTranslation = item.word.definitionTranslation,
-                    topic = item.word.topic,
-                    difficulty = item.word.difficulty.name,
-                    pronunciation = item.word.pronunciation,
-                    examples = item.word.examples.map { ImportJsonExample(it.text, it.translation) },
-                )
-            },
-        ),
-    )
+    fun exportJson(words: List<WordWithProgress>) = VocabularyExport { output ->
+        output.write("""{"version":$EXPORT_VERSION,"words":[""")
+        words.forEachIndexed { index, item ->
+            if (index > 0) output.write(",")
+            val entry = ImportJsonWord(
+                word = item.word.text,
+                translation = item.word.translation.text,
+                partOfSpeech = item.word.partOfSpeech.name,
+                definition = item.word.definition,
+                definitionTranslation = item.word.definitionTranslation,
+                topic = item.word.topic,
+                difficulty = item.word.difficulty.name,
+                pronunciation = item.word.pronunciation,
+                examples = item.word.examples.map { ImportJsonExample(it.text, it.translation) },
+            )
+            output.write(json.encodeToString(ImportJsonWord.serializer(), entry))
+        }
+        output.write("]}")
+    }
 
     private companion object {
         const val EXPORT_VERSION = 1
@@ -90,47 +87,81 @@ class BackupCodec @Inject constructor(private val json: Json) {
 
     fun encode(backup: VocabularyBackup): String = json.encodeToString(VocabularyBackup.serializer(), backup)
 
-    /**
-     * Reads a backup and refuses anything that is not clearly one. The checks run before the caller
-     * touches the database, so a corrupt, newer or oversized file can never leave a half-restored state.
-     *
-     * [limits] bounds what the file may contain. The entry count is checked against the raw array before the
-     * document is decoded, so an oversized file is refused without paying to parse it first.
-     */
-    fun decode(content: String, limits: BackupLimits = BackupLimits()): BackupDecodeResult {
-        val trimmed = content.removePrefix(BOM).trim()
-        if (trimmed.isEmpty()) return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
-        val element = try {
-            json.parseToJsonElement(trimmed)
-        } catch (e: SerializationException) {
-            return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
-        } catch (e: IllegalArgumentException) {
-            return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
+    /** Serialize into bounded segments before opening (and truncating) the user's destination. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    fun prepare(backup: VocabularyBackup): PreparedBackup {
+        validate(backup, BackupLimits())?.let { return PreparedBackup.Invalid(it) }
+        val buffer = Buffer()
+        val sink = object : java.io.OutputStream() {
+            override fun write(b: Int) {
+                if (buffer.size >= DataTransferLimits.MAX_BACKUP_BYTES) throw LimitExceeded()
+                buffer.writeByte(b)
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (buffer.size + len > DataTransferLimits.MAX_BACKUP_BYTES) throw LimitExceeded()
+                buffer.write(b, off, len)
+            }
         }
-        val root = element as? JsonObject ?: return BackupDecodeResult.Invalid(BackupIssue.NOT_A_BACKUP)
-        val version = (root[SCHEMA_VERSION_KEY] as? JsonPrimitive)?.content?.toIntOrNull()
-            ?: return BackupDecodeResult.Invalid(BackupIssue.NOT_A_BACKUP)
-        if (version <= 0 || version > VocabularyBackup.CURRENT_SCHEMA_VERSION) {
-            return BackupDecodeResult.Invalid(BackupIssue.UNSUPPORTED_VERSION)
+        return try {
+            json.encodeToStream(VocabularyBackup.serializer(), backup, sink)
+            PreparedBackup.Ready(buffer)
+        } catch (_: LimitExceeded) {
+            PreparedBackup.Invalid(BackupIssue.TOO_LARGE)
         }
-        val words = root[WORDS_KEY] as? JsonArray ?: return BackupDecodeResult.Invalid(BackupIssue.NOT_A_BACKUP)
-        if (words.size > limits.maxWords) return BackupDecodeResult.Invalid(BackupIssue.TOO_LARGE)
+    }
+
+    private class LimitExceeded : java.io.IOException()
+
+    fun decode(content: String, limits: BackupLimits = BackupLimits()): BackupDecodeResult =
+        decode(Buffer().writeUtf8(content), limits)
+
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    fun decode(bytes: Buffer, limits: BackupLimits = BackupLimits()): BackupDecodeResult {
+        if (bytes.size > DataTransferLimits.MAX_BACKUP_BYTES) return BackupDecodeResult.Invalid(BackupIssue.TOO_LARGE)
+        if (bytes.rangeEquals(0, okio.ByteString.of(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte()))) bytes.skip(3)
+        while (bytes.size > 0 && bytes[0].toInt().toChar().isWhitespace()) bytes.skip(1)
+        if (bytes.size == 0L || bytes[0].toInt().toChar() !in "{[") return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
+        // Distinguish a truncated file from an unrelated JSON document without parsing a second tree.
+        var last = bytes.size - 1
+        while (last > 0 && bytes[last].toInt().toChar().isWhitespace()) last--
+        if (bytes[last].toInt().toChar() !in "}]") return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
         val backup = try {
-            json.decodeFromJsonElement(VocabularyBackup.serializer(), root)
-        } catch (e: SerializationException) {
-            return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
-        } catch (e: IllegalArgumentException) {
-            return BackupDecodeResult.Invalid(BackupIssue.UNREADABLE)
+            json.decodeFromStream(VocabularyBackup.serializer(), bytes.inputStream())
+        } catch (_: IllegalArgumentException) {
+            return BackupDecodeResult.Invalid(BackupIssue.NOT_A_BACKUP)
         }
-        if (backup.words.isEmpty()) return BackupDecodeResult.Invalid(BackupIssue.EMPTY)
-        if (backup.words.any { it.hasFieldLongerThan(limits.maxFieldLength) }) {
-            return BackupDecodeResult.Invalid(BackupIssue.TOO_LARGE)
-        }
+        validate(backup, limits)?.let { return BackupDecodeResult.Invalid(it) }
         return BackupDecodeResult.Valid(backup)
+    }
+
+    internal fun validate(backup: VocabularyBackup, limits: BackupLimits = BackupLimits()): BackupIssue? {
+        if (backup.schemaVersion !in 1..VocabularyBackup.CURRENT_SCHEMA_VERSION) return BackupIssue.UNSUPPORTED_VERSION
+        if (backup.words.isEmpty()) return BackupIssue.EMPTY
+        if (backup.words.size > limits.maxWords || backup.words.any { it.hasFieldLongerThan(limits.maxFieldLength) }) {
+            return BackupIssue.TOO_LARGE
+        }
+        val ids = HashSet<String>()
+        val examples = HashSet<String>()
+        for (word in backup.words) {
+            if (word.id.isBlank() || !ids.add(word.id)) return BackupIssue.UNREADABLE
+            if (word.examples.any { it.id.isNotBlank() && !examples.add(it.id) }) return BackupIssue.UNREADABLE
+        }
+        if (backup.progress.hasDuplicates { it.wordId } || backup.activity.hasDuplicates { it.day } ||
+            backup.reviewLog.hasDuplicates { Triple(it.sessionId, it.wordId, it.kind) }
+        ) return BackupIssue.UNREADABLE
+        return null
+    }
+
+    private inline fun <T, K> List<T>.hasDuplicates(key: (T) -> K): Boolean {
+        val seen = HashSet<K>()
+        return any { !seen.add(key(it)) }
     }
 
     /** True when any text this word would store is longer than [max]. */
     private fun BackupWord.hasFieldLongerThan(max: Int): Boolean = text.length > max ||
+        id.length > max || pronunciation.length > max ||
+        forms.any { it.length > max } || synonyms.any { it.length > max } || relatedWords.any { it.length > max } ||
         translation.length > max ||
         partOfSpeech.length > max ||
         difficulty.length > max ||
@@ -139,9 +170,14 @@ class BackupCodec @Inject constructor(private val json: Json) {
         topic.length > max ||
         examples.any { it.text.length > max || it.translation.length > max }
 
-    private companion object {
-        const val BOM = "\uFEFF"
-        const val SCHEMA_VERSION_KEY = "schemaVersion"
-        const val WORDS_KEY = "words"
-    }
+}
+
+sealed interface PreparedBackup {
+    data class Ready(val bytes: Buffer) : PreparedBackup
+    data class Invalid(val issue: BackupIssue) : PreparedBackup
+}
+
+/** Writes rows directly to the destination without building a second copy of the vocabulary. */
+fun interface VocabularyExport {
+    fun writeTo(output: java.io.Writer)
 }

@@ -610,7 +610,7 @@
     <string name="data_restore_merge">Add what is missing</string>
     <string name="data_restore_merge_hint">Nothing is deleted, progress on the device stays</string>
     <string name="data_restore_replace">Replace everything</string>
-    <string name="data_restore_replace_hint">Current words, progress and history will be deleted</string>
+    <string name="data_restore_replace_hint">Current words, progress and history will be deleted. Settings from the backup will replace current settings.</string>
     <string name="data_restore_confirm_title">Replace all data?</string>
     <string name="data_restore_confirm_message">Your current vocabulary, progress and history will be deleted and replaced by the contents of the backup. This cannot be undone.</string>
     <string name="data_restore_confirm">Restore</string>
@@ -638,4 +638,5 @@
     <string name="ai_offline_title">You are offline</string>
     <string name="ai_offline_message">Generating words needs the internet. Saved words, search and review work without it.</string>
     <string name="ai_offline_retry">Retry</string>
+    <string name="data_settings_failed">Learning data restored. Settings could not be restored.</string>
 </resources>

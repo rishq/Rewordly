@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,16 +35,9 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -55,12 +47,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,17 +60,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.EmptyState
-import com.rewordly.app.core.ui.components.ExampleSentence
 import com.rewordly.app.core.ui.components.LoadingState
 import com.rewordly.app.core.ui.components.PrimaryButton
-import com.rewordly.app.core.ui.components.PronunciationButton
 import com.rewordly.app.core.ui.components.SecondaryButton
 import com.rewordly.app.core.ui.components.StudyAnswerBar
 import com.rewordly.app.core.ui.components.SwipeableCard
@@ -89,7 +75,6 @@ import com.rewordly.app.core.ui.motionMillis
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.core.ui.theme.extraColors
-import com.rewordly.app.domain.model.Word
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -223,178 +208,6 @@ fun LearnContent(
                 .widthIn(max = Dimens.maxContentWidth)
                 .padding(top = Dimens.spaceSm),
         )
-    }
-}
-
-/**
- * The card face. A word in progress is shown as its Russian translation with the English word hidden,
- * because the English word is what the user has to recall. A brand new word is the other way round: the
- * English word is the new information and the translation is what the user reveals.
- */
-@Composable
-private fun StudyCard(
-    word: Word,
-    revealed: Boolean,
-    englishFirst: Boolean,
-    cardHeight: Dp,
-    saved: Boolean,
-    onToggleSaved: () -> Unit,
-    onOpenWord: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val background = remember(colors) {
-        Brush.verticalGradient(listOf(colors.primaryContainer, colors.surfaceContainerLowest))
-    }
-    val revealDuration = 250
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = cardHeight),
-        shape = MaterialTheme.shapes.extraLarge,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = Dimens.cardElevation),
-    ) {
-        Box {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = cardHeight)
-                    .background(background)
-                    .padding(Dimens.cardPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd, Alignment.CenterVertically),
-            ) {
-                if (englishFirst) {
-                    EnglishFace(word)
-                } else {
-                    Text(
-                        text = word.translation.text,
-                        style = RewordlyTextStyles.cardWord,
-                        color = colors.onSurface,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                AnimatedVisibility(
-                    visible = revealed,
-                    enter = fadeIn(tween(revealDuration)) + expandVertically(tween(revealDuration)),
-                    exit = fadeOut(tween(revealDuration)) + shrinkVertically(tween(revealDuration)),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
-                    ) {
-                        HorizontalDivider(
-                            modifier = Modifier.width(Dimens.spaceHuge).padding(vertical = Dimens.spaceXs),
-                            color = colors.outlineVariant,
-                        )
-                        if (englishFirst) {
-                            Text(
-                                text = word.translation.text,
-                                style = RewordlyTextStyles.cardWord,
-                                color = colors.onSurface,
-                                textAlign = TextAlign.Center,
-                            )
-                        } else {
-                            EnglishFace(word)
-                        }
-                    }
-                }
-                // Everything useful about the word is on the card from the first glance: how it is written,
-                // how it sounds and the sentences it appears in. Nothing here waits for a reveal.
-                WordInfo(word = word)
-            }
-            // Saving and the full entry are one overflow menu in the corner, not two buttons on the screen.
-            CardOverflowMenu(
-                saved = saved,
-                onToggleSaved = onToggleSaved,
-                onOpenWord = onOpenWord,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(Dimens.spaceSm),
-            )
-        }
-    }
-}
-
-/** The English word. Its transcription, audio and examples live in [WordInfo] so they show up front. */
-@Composable
-private fun EnglishFace(word: Word) {
-    Text(
-        text = word.text,
-        style = RewordlyTextStyles.cardWord,
-        color = MaterialTheme.colorScheme.onSurface,
-        textAlign = TextAlign.Center,
-    )
-}
-
-/** Transcription, a play button and the word's sentences — all visible before the user reveals anything. */
-@Composable
-private fun WordInfo(word: Word) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
-    ) {
-        HorizontalDivider(
-            modifier = Modifier.width(Dimens.spaceHuge).padding(vertical = Dimens.spaceXs),
-            color = colors.outlineVariant,
-        )
-        if (word.pronunciation.isNotBlank()) {
-            Text(
-                text = word.pronunciation,
-                style = RewordlyTextStyles.pronunciation,
-                color = colors.onSurfaceVariant,
-            )
-        }
-        PronunciationButton(
-            text = word.text,
-            label = stringResource(R.string.action_listen),
-            language = word.language,
-        )
-        word.examples.forEach { example ->
-            ExampleSentence(example = example, targetWord = word.text, playable = true)
-        }
-    }
-}
-
-/** The two actions that do not belong on the card face, behind one button in the corner. */
-@Composable
-private fun CardOverflowMenu(
-    saved: Boolean,
-    onToggleSaved: () -> Unit,
-    onOpenWord: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val moreLabel = stringResource(R.string.learn_more_actions)
-    val saveLabel = stringResource(if (saved) R.string.action_unsave else R.string.action_save)
-    val openLabel = stringResource(R.string.learn_open_word)
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.semantics { contentDescription = moreLabel },
-        ) {
-            Icon(imageVector = Icons.Outlined.MoreVert, contentDescription = null)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            DropdownMenuItem(
-                text = { Text(saveLabel) },
-                onClick = {
-                    expanded = false
-                    onToggleSaved()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(openLabel) },
-                onClick = {
-                    expanded = false
-                    onOpenWord()
-                },
-            )
-        }
     }
 }
 

@@ -114,6 +114,7 @@ data class RestoreSummary(
     val wordsUpdated: Int,
     val progressRestored: Int,
     val historyRestored: Int,
+    val settingsFailed: Boolean = false,
 )
 
 /** Sizes of the local collections, shown before an export or a backup. */

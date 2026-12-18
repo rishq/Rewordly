@@ -1,6 +1,10 @@
 package com.rewordly.app.data.repository
 
 import com.rewordly.app.BuildConfig
+import com.rewordly.app.domain.model.BackupIssue
+import com.rewordly.app.domain.service.PreparedBackup
+import com.rewordly.app.domain.service.VocabularyExport
+import okio.Buffer
 import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.IdProvider
 import com.rewordly.app.core.common.TimeProvider
@@ -14,6 +18,7 @@ import com.rewordly.app.core.database.entity.WordEntity
 import com.rewordly.app.core.database.entity.WordExampleEntity
 import com.rewordly.app.core.database.entity.WordProgressEntity
 import com.rewordly.app.core.database.safeDbCall
+import com.rewordly.app.data.local.applyTo
 import com.rewordly.app.data.local.toBackup
 import com.rewordly.app.data.local.toDomain
 import com.rewordly.app.data.local.toEntity
@@ -150,7 +155,7 @@ class OfflineDataManagementRepository @Inject constructor(
         )
     }
 
-    override suspend fun exportVocabulary(format: VocabularyFileFormat): AppResult<String> = onIo {
+    override suspend fun exportVocabulary(format: VocabularyFileFormat): AppResult<VocabularyExport> = onIo {
         val words = wordsWithProgress()
         when (format) {
             VocabularyFileFormat.CSV -> exporter.exportCsv(words)
@@ -158,34 +163,39 @@ class OfflineDataManagementRepository @Inject constructor(
         }
     }
 
-    override suspend fun exportBackup(): AppResult<String> = onIo {
-        val examplesByWord = dao.allExamples().groupBy { it.wordId }
+    override suspend fun exportBackup(): AppResult<PreparedBackup> = onIo {
+        val snapshot = dao.backupSnapshot()
+        val examplesByWord = snapshot.examples.groupBy { it.wordId }
         val backup = VocabularyBackup(
             schemaVersion = VocabularyBackup.CURRENT_SCHEMA_VERSION,
             createdAt = timeProvider.nowMillis(),
             appVersion = BuildConfig.VERSION_NAME,
-            words = dao.allWords().map { word ->
+            words = snapshot.words.map { word ->
                 word.toBackup().copy(examples = examplesByWord[word.id].orEmpty().map { it.toBackup() })
             },
-            progress = dao.allProgress().map { it.toBackup() },
-            reviewLog = dao.allReviewLogs().map { it.toBackup() },
-            activity = dao.allActivity().map { it.toBackup() },
+            progress = snapshot.progress.map { it.toBackup() },
+            reviewLog = snapshot.logs.map { it.toBackup() },
+            activity = snapshot.activity.map { it.toBackup() },
             settings = settingsRepository.settings.first().toBackup(),
         )
-        backupCodec.encode(backup)
+        backupCodec.prepare(backup)
     }
 
-    override suspend fun restoreBackup(content: String, strategy: RestoreStrategy): AppResult<RestoreOutcome> = onIo {
-        when (val decoded = backupCodec.decode(content)) {
-            is BackupDecodeResult.Invalid -> RestoreOutcome.Rejected(decoded.issue)
-            is BackupDecodeResult.Valid -> RestoreOutcome.Restored(applyBackup(decoded.backup, strategy))
+    override suspend fun restoreBackup(content: VocabularyBackup, strategy: RestoreStrategy): AppResult<RestoreOutcome> = onIo {
+        backupCodec.validate(content)?.let { return@onIo RestoreOutcome.Rejected(it) }
+        if (strategy == RestoreStrategy.REPLACE) {
+            val ids = content.words.mapTo(HashSet()) { it.id }
+            if (content.progress.any { it.wordId !in ids } || content.reviewLog.any { it.wordId !in ids }) {
+                return@onIo RestoreOutcome.Rejected(BackupIssue.UNREADABLE)
+            }
         }
+        RestoreOutcome.Restored(applyBackup(content, strategy))
     }
 
-    override suspend fun inspectBackup(content: String): AppResult<BackupInspection> = onIo {
+    override suspend fun inspectBackup(content: Buffer): AppResult<BackupInspection> = onIo {
         when (val decoded = backupCodec.decode(content)) {
             is BackupDecodeResult.Invalid -> BackupInspection.Rejected(decoded.issue)
-            is BackupDecodeResult.Valid -> BackupInspection.Valid(decoded.backup.toPreview())
+            is BackupDecodeResult.Valid -> BackupInspection.Valid(decoded.backup.toPreview(), decoded.backup)
         }
     }
 
@@ -214,7 +224,17 @@ class OfflineDataManagementRepository @Inject constructor(
             RestoreStrategy.REPLACE -> dao.restoreReplace(words, examples, progress, reviewLogs, activity)
             RestoreStrategy.MERGE -> mergeBackup(words, examples, progress, reviewLogs, activity)
         }
+        // DataStore cannot participate in Room's transaction. Report a partial restore explicitly.
+        val preferences = backup.settings
+        val settingsFailed = if (strategy == RestoreStrategy.REPLACE && preferences != null) {
+            safeDbCall {
+                settingsRepository.restorePreferences(preferences.applyTo(settingsRepository.settings.first()))
+            } is AppResult.Failure
+        } else {
+            false
+        }
         return RestoreSummary(
+            settingsFailed = settingsFailed,
             wordsAdded = written.wordsAdded,
             wordsUpdated = written.wordsUpdated,
             progressRestored = written.progressRestored,

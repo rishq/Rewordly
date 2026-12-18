@@ -1,6 +1,10 @@
 package com.rewordly.app.domain.repository
 
 import com.rewordly.app.core.common.AppResult
+import com.rewordly.app.domain.model.VocabularyBackup
+import com.rewordly.app.domain.service.PreparedBackup
+import com.rewordly.app.domain.service.VocabularyExport
+import okio.Buffer
 import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupPreview
 import com.rewordly.app.domain.model.DataStats
@@ -31,19 +35,19 @@ interface DataManagementRepository {
     suspend fun applyImport(preview: ImportPreview, policy: DuplicatePolicy): AppResult<ImportSummary>
 
     /** The vocabulary as CSV or JSON. Empty collections still produce a valid file. */
-    suspend fun exportVocabulary(format: VocabularyFileFormat): AppResult<String>
+    suspend fun exportVocabulary(format: VocabularyFileFormat): AppResult<VocabularyExport>
 
     /** A complete local backup: vocabulary, examples, progress, history and relevant settings. */
-    suspend fun exportBackup(): AppResult<String>
+    suspend fun exportBackup(): AppResult<PreparedBackup>
 
     /**
      * Reads a backup without writing anything, so the user can be told what it holds - and warned
      * when it is unusable - before a restore is confirmed.
      */
-    suspend fun inspectBackup(content: String): AppResult<BackupInspection>
+    suspend fun inspectBackup(content: Buffer): AppResult<BackupInspection>
 
     /** Validates [content] and writes it. [RestoreOutcome.Rejected] means the file was not a usable backup. */
-    suspend fun restoreBackup(content: String, strategy: RestoreStrategy): AppResult<RestoreOutcome>
+    suspend fun restoreBackup(content: VocabularyBackup, strategy: RestoreStrategy): AppResult<RestoreOutcome>
 }
 
 /** Either the backup was applied, or it was refused before the database was touched. */
@@ -55,7 +59,7 @@ sealed interface RestoreOutcome {
 
 /** What a backup file turned out to be, decided before the database is touched. */
 sealed interface BackupInspection {
-    data class Valid(val preview: BackupPreview) : BackupInspection
+    data class Valid(val preview: BackupPreview, val backup: VocabularyBackup) : BackupInspection
 
     data class Rejected(val issue: BackupIssue) : BackupInspection
 }

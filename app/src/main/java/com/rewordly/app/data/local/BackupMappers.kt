@@ -12,6 +12,11 @@ import com.rewordly.app.domain.model.BackupReviewLog
 import com.rewordly.app.domain.model.BackupSettings
 import com.rewordly.app.domain.model.BackupWord
 import com.rewordly.app.domain.model.UserSettings
+import com.rewordly.app.domain.model.InterfaceLanguage
+import com.rewordly.app.domain.model.ThemeMode
+import com.rewordly.app.domain.model.Difficulty
+import com.rewordly.app.domain.model.LearningGoal
+import com.rewordly.app.domain.model.TopicPreset
 
 /**
  * Conversions between the Room rows and the backup file.
@@ -149,4 +154,17 @@ fun UserSettings.toBackup(): BackupSettings = BackupSettings(
     learningGoal = learningGoal.name,
     interests = interests.map { it.name },
     sessionLength = sessionLength,
+)
+
+internal fun BackupSettings.applyTo(current: UserSettings): UserSettings = current.copy(
+    interfaceLanguage = InterfaceLanguage.fromTag(interfaceLanguage) ?: current.interfaceLanguage,
+    themeMode = ThemeMode.entries.find { it.name == themeMode } ?: current.themeMode,
+    dailyGoal = dailyGoal.takeIf { it > 0 } ?: current.dailyGoal,
+    notificationsEnabled = notificationsEnabled,
+    reminderHour = reminderHour.takeIf { it in 0..23 } ?: current.reminderHour,
+    reminderMinute = reminderMinute.takeIf { it in 0..59 } ?: current.reminderMinute,
+    level = if (level == null) null else Difficulty.entries.find { it.name == level } ?: current.level,
+    learningGoal = LearningGoal.entries.find { it.name == learningGoal } ?: current.learningGoal,
+    interests = TopicPreset.entries.filterTo(mutableSetOf()) { it.name in interests },
+    sessionLength = sessionLength.takeIf { it > 0 } ?: current.sessionLength,
 )

@@ -10,6 +10,9 @@ import com.rewordly.app.core.common.AppResult
  * why the app never asks for a storage permission.
  */
 interface DocumentStore {
+    suspend fun readBytes(handle: String, maxBytes: Long): AppResult<okio.Buffer>
+
+
     /** A human readable file name, when the provider reports one. Never used for validation. */
     suspend fun displayName(handle: String): String?
 
@@ -24,6 +27,6 @@ interface DocumentStore {
      */
     suspend fun readText(handle: String, maxBytes: Long): AppResult<String>
 
-    /** Writes [text] as UTF-8, replacing whatever the destination holds. */
-    suspend fun writeText(handle: String, text: String): AppResult<Unit>
+    /** Runs [write] on the I/O dispatcher and closes the stream on every path. */
+    suspend fun write(handle: String, write: (java.io.OutputStream) -> Unit): AppResult<Unit>
 }

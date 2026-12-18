@@ -13,6 +13,9 @@ import java.time.DayOfWeek
 import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {
+    /** Apply the backed-up preferences together, preserving device-only preferences. */
+    suspend fun restorePreferences(settings: UserSettings)
+
     val settings: Flow<UserSettings>
 
     val recentSearches: Flow<List<String>>

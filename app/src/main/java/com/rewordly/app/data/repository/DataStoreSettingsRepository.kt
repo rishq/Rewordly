@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.Flow
 class DataStoreSettingsRepository @Inject constructor(
     private val dataSource: UserPreferencesDataSource,
 ) : SettingsRepository {
+    override suspend fun restorePreferences(settings: UserSettings) = dataSource.restorePreferences(settings)
+
     override val settings: Flow<UserSettings> = dataSource.settings
 
     override val recentSearches: Flow<List<String>> = dataSource.recentSearches

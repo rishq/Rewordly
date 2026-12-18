@@ -64,6 +64,30 @@ class BackupCodecTest {
     }
 
     @Test
+    fun prepareAndDecodeRejectConflictingKeys() {
+        val conflicting = listOf(
+            backup.copy(words = backup.words + backup.words),
+            backup.copy(progress = backup.progress + backup.progress),
+            backup.copy(reviewLog = backup.reviewLog + backup.reviewLog),
+            backup.copy(activity = backup.activity + backup.activity),
+            backup.copy(words = listOf(backup.words.single().let { it.copy(examples = it.examples + it.examples) })),
+        )
+        for (value in conflicting) {
+            assertEquals(PreparedBackup.Invalid(BackupIssue.UNREADABLE), codec.prepare(value))
+            assertEquals(BackupIssue.UNREADABLE, invalid(codec.decode(codec.encode(value))))
+        }
+    }
+
+    @Test
+    fun prepareRejectsOversizedFieldsAndRoundTripsValidBackup() {
+        val word = backup.words.single().copy(text = "x".repeat(BackupLimits.DEFAULT_MAX_FIELD_LENGTH + 1))
+        val oversized = backup.copy(words = listOf(word))
+        assertEquals(PreparedBackup.Invalid(BackupIssue.TOO_LARGE), codec.prepare(oversized))
+        val prepared = codec.prepare(backup) as PreparedBackup.Ready
+        assertEquals(BackupDecodeResult.Valid(backup), codec.decode(prepared.bytes))
+    }
+
+    @Test
     fun decode_seesThroughAByteOrderMark() {
         val decoded = codec.decode("\uFEFF" + codec.encode(backup))
 

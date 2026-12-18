@@ -55,7 +55,7 @@ class VocabularyExporterTest {
 
     @Test
     fun exportCsv_writesAHeaderAndOneRowPerWord() {
-        val csv = exporter.exportCsv(listOf(word("apple", "яблоко", topic = "food")))
+        val csv = exporter.exportCsv(listOf(word("apple", "яблоко", topic = "food"))).render()
 
         val rows = CsvCodec.parse(csv)
         assertEquals("word", rows.first().first())
@@ -69,7 +69,7 @@ class VocabularyExporterTest {
     fun exportCsv_quotesSentencesThatContainCommas() {
         val csv = exporter.exportCsv(
             listOf(word("hold on", "держаться", examples = listOf("Hold on, please." to "Подожди, пожалуйста."))),
-        )
+        ).render()
 
         val entry = parser.parse(csv, VocabularyFileFormat.CSV).entries.single().entry
         assertEquals("Hold on, please.", entry.examples.single().english)
@@ -78,7 +78,7 @@ class VocabularyExporterTest {
 
     @Test
     fun exportCsv_ofAnEmptyVocabulary_isStillAValidFile() {
-        val csv = exporter.exportCsv(emptyList())
+        val csv = exporter.exportCsv(emptyList()).render()
 
         val rows = CsvCodec.parse(csv)
         assertEquals(1, rows.size)
@@ -92,7 +92,7 @@ class VocabularyExporterTest {
     @Test
     fun exportCsv_defusesAWordThatLooksLikeAFormula_andCanBeImportedBack() {
         val payload = "=cmd|'/C calc'!A0"
-        val csv = exporter.exportCsv(listOf(word(payload, "команда")))
+        val csv = exporter.exportCsv(listOf(word(payload, "команда"))).render()
 
         val row = csv.lineSequence().drop(1).first()
         assertFalse("the word was written as a live formula: $row", row.startsWith("="))
@@ -108,7 +108,7 @@ class VocabularyExporterTest {
             word("run", "бежать"),
         )
 
-        val exported = exporter.exportJson(words)
+        val exported = exporter.exportJson(words).render()
         val parsed = parser.parse(exported, VocabularyFileFormat.JSON)
 
         assertEquals(2, parsed.entries.size)
@@ -123,11 +123,13 @@ class VocabularyExporterTest {
 
     @Test
     fun exportJson_ofAnEmptyVocabulary_isAnEmptyButValidDocument() {
-        val exported = exporter.exportJson(emptyList())
+        val exported = exporter.exportJson(emptyList()).render()
 
         val parsed = parser.parse(exported, VocabularyFileFormat.JSON)
         assertTrue(parsed.entries.isEmpty())
         assertTrue(parsed.issues.isEmpty())
         assertTrue(exported.contains("\"words\""))
     }
+
+    private fun VocabularyExport.render(): String = java.io.StringWriter().also { writeTo(it) }.toString()
 }

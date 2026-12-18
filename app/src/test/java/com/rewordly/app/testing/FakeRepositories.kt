@@ -114,6 +114,10 @@ class FakeVocabularyRepository(words: List<WordWithProgress>) : VocabularyReposi
 class FakeSettingsRepository(
     initial: UserSettings = UserSettings(),
 ) : SettingsRepository {
+    override suspend fun restorePreferences(settings: UserSettings) {
+        state.value = settings
+    }
+
     val state = MutableStateFlow(initial)
     val searches = MutableStateFlow<List<String>>(emptyList())
 

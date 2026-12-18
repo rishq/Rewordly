@@ -74,6 +74,20 @@ class UserPreferencesDataSource @Inject constructor(
         prefs[Keys.RECENT_SEARCHES]?.split(SEPARATOR)?.filter { it.isNotBlank() }.orEmpty()
     }.distinctUntilChanged()
 
+    suspend fun restorePreferences(settings: UserSettings) = edit { prefs ->
+        prefs[Keys.INTERFACE_LANGUAGE] = settings.interfaceLanguage.tag
+        prefs[Keys.THEME_MODE] = settings.themeMode.name
+        prefs[Keys.DAILY_GOAL] = settings.dailyGoal
+        prefs[Keys.NOTIFICATIONS_ENABLED] = settings.notificationsEnabled
+        prefs[Keys.REMINDER_HOUR] = settings.reminderHour
+        prefs[Keys.REMINDER_MINUTE] = settings.reminderMinute
+        prefs[Keys.LEARNING_GOAL] = settings.learningGoal.name
+        prefs[Keys.INTERESTS] = settings.interests.map(TopicPreset::name).toSet()
+        prefs[Keys.SESSION_LENGTH] = settings.sessionLength.coerceIn(MIN_SESSION_LENGTH, MAX_SESSION_LENGTH)
+        val level = settings.level
+        if (level == null) prefs.remove(Keys.LEVEL) else prefs[Keys.LEVEL] = level.name
+    }
+
     suspend fun setInterfaceLanguage(language: InterfaceLanguage) = edit { it[Keys.INTERFACE_LANGUAGE] = language.tag }
 
     suspend fun setLearningLanguage(language: LearningLanguage) = edit { it[Keys.LEARNING_LANGUAGE] = language.tag }

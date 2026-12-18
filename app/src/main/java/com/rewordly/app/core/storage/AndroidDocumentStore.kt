@@ -8,7 +8,7 @@ import com.rewordly.app.core.common.AppError
 import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.FileProblem
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.ByteArrayOutputStream
+import okio.Buffer
 import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
@@ -36,16 +36,22 @@ class AndroidDocumentStore @Inject constructor(
         queryMetadata(handle) { cursor -> if (cursor.isNull(SIZE_COLUMN)) null else cursor.getLong(SIZE_COLUMN) }
     }
 
-    override suspend fun readText(handle: String, maxBytes: Long): AppResult<String> = withContext(Dispatchers.IO) {
+    override suspend fun readText(handle: String, maxBytes: Long): AppResult<String> =
+        when (val result = readBytes(handle, maxBytes)) {
+            is AppResult.Failure -> result
+            is AppResult.Success -> AppResult.Success(result.data.readUtf8())
+        }
+
+    override suspend fun readBytes(handle: String, maxBytes: Long): AppResult<Buffer> = withContext(Dispatchers.IO) {
         try {
             val stream = context.contentResolver.openInputStream(Uri.parse(handle))
                 ?: return@withContext AppResult.Failure(AppError.FileAccess(FileProblem.UNREADABLE))
             stream.use { input ->
                 val bytes = input.readAtMost(maxBytes + 1)
-                if (bytes.size.toLong() > maxBytes) {
+                if (bytes.size > maxBytes) {
                     return@withContext AppResult.Failure(AppError.FileAccess(FileProblem.TOO_LARGE))
                 }
-                AppResult.Success(bytes.toString(Charsets.UTF_8))
+                AppResult.Success(bytes)
             }
         } catch (e: CancellationException) {
             throw e
@@ -58,12 +64,15 @@ class AndroidDocumentStore @Inject constructor(
         }
     }
 
-    override suspend fun writeText(handle: String, text: String): AppResult<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun write(
+        handle: String,
+        write: (java.io.OutputStream) -> Unit,
+    ): AppResult<Unit> = withContext(Dispatchers.IO) {
         try {
             // "wt" truncates, so a shorter export never leaves the tail of the previous one behind.
             val stream = context.contentResolver.openOutputStream(Uri.parse(handle), "wt")
                 ?: return@withContext AppResult.Failure(AppError.FileAccess(FileProblem.WRITE_FAILED))
-            stream.use { output -> output.write(text.toByteArray(Charsets.UTF_8)) }
+            stream.use(write)
             AppResult.Success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -93,8 +102,8 @@ class AndroidDocumentStore @Inject constructor(
  * Reads at most [limit] bytes so a document larger than the configured maximum is detected by its
  * size instead of being loaded into memory first.
  */
-private fun InputStream.readAtMost(limit: Long): ByteArray {
-    val collected = ByteArrayOutputStream()
+private fun InputStream.readAtMost(limit: Long): Buffer {
+    val collected = Buffer()
     val chunk = ByteArray(DEFAULT_CHUNK)
     var total = 0L
     while (total < limit) {
@@ -104,7 +113,7 @@ private fun InputStream.readAtMost(limit: Long): ByteArray {
         collected.write(chunk, 0, read)
         total += read
     }
-    return collected.toByteArray()
+    return collected
 }
 
 private const val NAME_COLUMN = 0

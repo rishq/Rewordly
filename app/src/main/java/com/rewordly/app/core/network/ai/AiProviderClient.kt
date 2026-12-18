@@ -36,7 +36,7 @@ import okhttp3.Response
  */
 @Singleton
 class AiProviderClient @Inject constructor(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val json: Json,
 ) {
     /** Providers whose account has no newer endpoint, so the older one is tried first from then on. */
@@ -128,7 +128,14 @@ class AiProviderClient @Inject constructor(
 
         return response.use { result ->
             // The socket read (and gunzip) is blocking I/O; the body is only classified afterwards.
-            val body = withContext(Dispatchers.IO) { result.body?.string().orEmpty() }
+            val body = try {
+                withContext(Dispatchers.IO) {
+                    val source = result.body?.source() ?: return@withContext ""
+                    if (source.request(MAX_RESPONSE_BYTES + 1)) null else source.readUtf8()
+                }
+            } catch (e: java.io.IOException) {
+                return Attempt.Failed(e.toNetworkAppError())
+            } ?: return Attempt.Failed(AppError.InvalidResponse("response too large"))
             withContext(Dispatchers.Default) {
                 when {
                     // The answer has to be pulled out of the vendor's envelope first: decoding the raw body
@@ -167,7 +174,13 @@ class AiProviderClient @Inject constructor(
         data class Failed(val error: AppError) : Attempt
     }
 
+    private val client = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
     private companion object {
+        const val MAX_RESPONSE_BYTES = 2L * 1024 * 1024
         val ENDPOINT_MISSING_CODES = setOf(404, 405)
         val ACCESS_DENIED_CODES = setOf(401, 403)
         const val RATE_LIMITED_CODE = 429

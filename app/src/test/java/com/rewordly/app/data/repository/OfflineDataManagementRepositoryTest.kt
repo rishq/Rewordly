@@ -15,6 +15,10 @@ import com.rewordly.app.domain.model.VocabularyFileFormat
 import com.rewordly.app.domain.repository.BackupInspection
 import com.rewordly.app.domain.repository.RestoreOutcome
 import com.rewordly.app.domain.service.BackupCodec
+import com.rewordly.app.domain.service.PreparedBackup
+import com.rewordly.app.domain.model.VocabularyBackup
+import okio.Buffer
+import com.rewordly.app.domain.service.VocabularyExport
 import com.rewordly.app.domain.service.VocabularyExporter
 import com.rewordly.app.domain.service.VocabularyImportParser
 import com.rewordly.app.testing.FakeDataTransferDao
@@ -187,7 +191,7 @@ class OfflineDataManagementRepositoryTest {
     fun exportVocabulary_csvContainsTheSavedWords() = runTest {
         seedWord("w1", text = "apple", translation = "яблоко")
 
-        val csv = repository.exportVocabulary(VocabularyFileFormat.CSV).value()
+        val csv = repository.exportVocabulary(VocabularyFileFormat.CSV).value().render()
 
         assertTrue(csv.startsWith("word,translation,"))
         assertTrue(csv.contains("apple,яблоко"))
@@ -195,8 +199,8 @@ class OfflineDataManagementRepositoryTest {
 
     @Test
     fun exportVocabulary_ofAnEmptyVocabulary_isAValidFile() = runTest {
-        val csv = repository.exportVocabulary(VocabularyFileFormat.CSV).value()
-        val exportedJson = repository.exportVocabulary(VocabularyFileFormat.JSON).value()
+        val csv = repository.exportVocabulary(VocabularyFileFormat.CSV).value().render()
+        val exportedJson = repository.exportVocabulary(VocabularyFileFormat.JSON).value().render()
 
         assertEquals(1, csv.trim().lines().size)
         assertTrue(exportedJson.contains("\"words\":[]"))
@@ -210,30 +214,34 @@ class OfflineDataManagementRepositoryTest {
         dao.seedActivity(listOf(DailyActivityEntity("2023-11-15", 1, 1)))
         settings.setDailyGoal(25)
 
-        val exported = repository.exportBackup().value()
-        val preview = (repository.inspectBackup(exported).value() as BackupInspection.Valid).preview
+        val exported = repository.exportBackup().value() as PreparedBackup.Ready
+        val inspected = repository.inspectBackup(exported.bytes).value() as BackupInspection.Valid
+        val preview = inspected.preview
 
         assertEquals(1, preview.words)
         assertEquals(1, preview.examples)
         assertEquals(1, preview.progress)
         assertEquals(1, preview.historyEntries)
-        assertTrue(exported.contains("\"dailyGoal\":25"))
+        assertEquals(25, inspected.backup.settings?.dailyGoal)
+        settings.setDailyGoal(10)
+        repository.restoreBackup(inspected.backup, RestoreStrategy.MERGE).value()
+        assertEquals(10, settings.state.value.dailyGoal)
+        repository.restoreBackup(inspected.backup, RestoreStrategy.REPLACE).value()
+        assertEquals(25, settings.state.value.dailyGoal)
     }
 
     @Test
-    fun exportBackup_ofAnEmptyVocabulary_isStillRecognisableAsABackup() = runTest {
+    fun exportBackup_rejectsEmptyVocabularyBeforeWriting() = runTest {
         val exported = repository.exportBackup().value()
 
-        val inspection = repository.inspectBackup(exported).value()
-
-        assertEquals(BackupIssue.EMPTY, (inspection as BackupInspection.Rejected).issue)
+        assertEquals(BackupIssue.EMPTY, (exported as PreparedBackup.Invalid).issue)
     }
 
     // --------------------------------------------------------------- inspection
 
     @Test
     fun inspectBackup_rejectsAFileThatIsNotABackup() = runTest {
-        val inspection = repository.inspectBackup("""{"words": []}""").value()
+        val inspection = repository.inspectBackup(Buffer().writeUtf8("""{"words": []}""")).value()
 
         assertEquals(BackupIssue.NOT_A_BACKUP, (inspection as BackupInspection.Rejected).issue)
     }
@@ -328,7 +336,10 @@ class OfflineDataManagementRepositoryTest {
     fun restoreBackup_refusesAnUnusableFileWithoutWritingAnything() = runTest {
         seedWord("w1", text = "apple")
 
-        val outcome = repository.restoreBackup("not a backup at all", RestoreStrategy.REPLACE).value()
+        val outcome = repository.restoreBackup(
+            backupJson("""{"id":"a","text":"a","translation":"a"}""", progress = """{"wordId":"missing"}"""),
+            RestoreStrategy.REPLACE,
+        ).value()
 
         assertEquals(BackupIssue.UNREADABLE, (outcome as RestoreOutcome.Rejected).issue)
         assertEquals(0, dao.writeCount)
@@ -438,7 +449,7 @@ class OfflineDataManagementRepositoryTest {
     )
 
     /** Builds a backup document by hand, so a test can describe exactly what a file claims to hold. */
-    private fun backupJson(words: String, progress: String = "", reviewLog: String = ""): String = """
+    private fun backupJson(words: String, progress: String = "", reviewLog: String = ""): VocabularyBackup = json.decodeFromString("""
         {
           "schemaVersion": 1,
           "createdAt": 1700000000000,
@@ -448,7 +459,9 @@ class OfflineDataManagementRepositoryTest {
           "reviewLog": [${reviewLog.ifBlank { "" }}],
           "activity": []
         }
-    """.trimIndent()
+    """.trimIndent())
 
     private fun <T> AppResult<T>.value(): T = (this as AppResult.Success<T>).data
+
+    private fun VocabularyExport.render(): String = java.io.StringWriter().also { writeTo(it) }.toString()
 }

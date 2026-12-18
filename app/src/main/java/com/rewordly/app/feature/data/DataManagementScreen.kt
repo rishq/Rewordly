@@ -30,7 +30,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -491,53 +490,6 @@ private fun RestoreConfirmContent(
 }
 
 @Composable
-private fun OutcomeBanner(outcome: DataOutcome, onDismiss: () -> Unit) {
-    val isFailure = outcome is DataOutcome.Failed || outcome is DataOutcome.BackupRejected
-    val scheme = MaterialTheme.colorScheme
-    val container = if (isFailure) scheme.errorContainer else scheme.primaryContainer
-    val content = if (isFailure) scheme.onErrorContainer else scheme.onPrimaryContainer
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag("data_outcome"),
-        shape = MaterialTheme.shapes.large,
-        color = container,
-    ) {
-        Column(
-            modifier = Modifier.padding(Dimens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
-        ) {
-            Text(text = outcomeText(outcome), style = MaterialTheme.typography.bodyMedium, color = content)
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) }
-        }
-    }
-}
-
-@Composable
-private fun outcomeText(outcome: DataOutcome): String = when (outcome) {
-    is DataOutcome.Imported -> stringResource(
-        R.string.data_import_summary,
-        outcome.summary.added,
-        outcome.summary.replaced,
-        outcome.summary.skipped,
-    )
-    is DataOutcome.Exported -> stringResource(
-        R.string.data_export_done_kind,
-        stringResource(outcome.kind.titleRes),
-    )
-    is DataOutcome.Restored -> stringResource(
-        R.string.data_restore_summary,
-        outcome.summary.wordsAdded,
-        outcome.summary.wordsUpdated,
-        outcome.summary.progressRestored,
-        outcome.summary.historyRestored,
-    )
-    is DataOutcome.Failed -> stringResource(outcome.error.messageRes)
-    is DataOutcome.BackupRejected -> stringResource(outcome.issue.messageRes)
-}
-
-@Composable
 private fun StatLine(@StringRes label: Int, value: Int) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -722,7 +674,7 @@ private val RestoreStrategy.hintRes: Int
     }
 
 @get:StringRes
-private val ExportKind.titleRes: Int
+internal val ExportKind.titleRes: Int
     get() = when (this) {
         ExportKind.CSV -> R.string.data_export_csv
         ExportKind.JSON -> R.string.data_export_json

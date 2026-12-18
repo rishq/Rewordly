@@ -9,6 +9,8 @@ import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupPreview
 import com.rewordly.app.domain.model.DataStats
 import com.rewordly.app.domain.model.DataTransferLimits
+import com.rewordly.app.domain.model.VocabularyBackup
+import com.rewordly.app.domain.service.PreparedBackup
 import com.rewordly.app.domain.model.DuplicatePolicy
 import com.rewordly.app.domain.model.ImportPreview
 import com.rewordly.app.domain.model.ImportSummary
@@ -40,7 +42,7 @@ data class ImportPrompt(
 /** A validated backup waiting for the user to confirm the restore and choose a strategy. */
 data class RestorePrompt(
     val fileName: String?,
-    val content: String,
+    val content: VocabularyBackup,
     val preview: BackupPreview,
     val strategy: RestoreStrategy = RestoreStrategy.MERGE,
     /** Set once the user picked [RestoreStrategy.REPLACE] and has to confirm the destructive step. */
@@ -188,17 +190,29 @@ class DataManagementViewModel @Inject constructor(
     // ------------------------------------------------------------------ export
 
     private fun export(kind: ExportKind, handle: String) = start {
-        val produced = when (kind) {
-            ExportKind.CSV -> repository.exportVocabulary(VocabularyFileFormat.CSV)
-            ExportKind.JSON -> repository.exportVocabulary(VocabularyFileFormat.JSON)
-            ExportKind.BACKUP -> repository.exportBackup()
-        }
-        when (produced) {
-            is AppResult.Failure -> fail(produced.error)
-            is AppResult.Success -> when (val written = documentStore.writeText(handle, produced.data)) {
-                is AppResult.Failure -> fail(written.error)
-                is AppResult.Success -> update { copy(outcome = DataOutcome.Exported(kind)) }
+        val written = when (kind) {
+            ExportKind.BACKUP -> when (val result = repository.exportBackup()) {
+                is AppResult.Failure -> return@start fail(result.error)
+                is AppResult.Success -> when (val backup = result.data) {
+                    is PreparedBackup.Invalid -> return@start update { copy(outcome = DataOutcome.BackupRejected(backup.issue)) }
+                    is PreparedBackup.Ready -> documentStore.write(handle) { backup.bytes.writeTo(it) }
+                }
             }
+            ExportKind.CSV, ExportKind.JSON -> {
+                val format = if (kind == ExportKind.CSV) VocabularyFileFormat.CSV else VocabularyFileFormat.JSON
+                when (val result = repository.exportVocabulary(format)) {
+                    is AppResult.Failure -> return@start fail(result.error)
+                    is AppResult.Success -> documentStore.write(handle) { stream ->
+                        val writer = stream.bufferedWriter(Charsets.UTF_8)
+                        result.data.writeTo(writer)
+                        writer.flush()
+                    }
+                }
+            }
+        }
+        when (written) {
+            is AppResult.Failure -> fail(written.error)
+            is AppResult.Success -> update { copy(outcome = DataOutcome.Exported(kind)) }
         }
     }
 
@@ -206,7 +220,7 @@ class DataManagementViewModel @Inject constructor(
 
     private fun readRestore(handle: String) = start {
         val name = documentStore.displayName(handle)
-        when (val read = documentStore.readText(handle, DataTransferLimits.MAX_BACKUP_BYTES)) {
+        when (val read = documentStore.readBytes(handle, DataTransferLimits.MAX_BACKUP_BYTES)) {
             is AppResult.Failure -> fail(read.error)
             is AppResult.Success -> when (val inspected = repository.inspectBackup(read.data)) {
                 is AppResult.Failure -> fail(inspected.error)
@@ -217,7 +231,7 @@ class DataManagementViewModel @Inject constructor(
                         copy(
                             restorePrompt = RestorePrompt(
                                 fileName = name?.takeIf { it.isNotBlank() },
-                                content = read.data,
+                                content = inspection.backup,
                                 preview = inspection.preview,
                             ),
                             outcome = null,

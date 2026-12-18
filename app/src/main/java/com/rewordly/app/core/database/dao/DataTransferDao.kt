@@ -47,6 +47,11 @@ data class RestoreWriteResult(
  */
 @Dao
 interface DataTransferDao {
+    @Transaction
+    suspend fun backupSnapshot(): TransferSnapshot = TransferSnapshot(
+        allWords(), allExamples(), allProgress(), allReviewLogs(), allActivity(),
+    )
+
     // ------------------------------------------------------------------ reads
 
     @Query("SELECT * FROM words ORDER BY created_at ASC, text ASC")
@@ -207,6 +212,10 @@ interface DataTransferDao {
         val progressRestored = if (progress.isEmpty()) 0 else insertProgress(progress).count { it != IGNORED_ROW }
         val historyRestored = if (reviewLogs.isEmpty()) 0 else insertReviewLogs(reviewLogs).count { it != IGNORED_ROW }
         if (activity.isNotEmpty()) insertActivity(activity)
+        // Any ignored row must roll back the entire replacement, including the deletes.
+        check(added == words.size && exampleCount() == examples.size)
+        check(progressRestored == progress.size && historyRestored == reviewLogs.size)
+        check(activityCount() == activity.size)
         return RestoreWriteResult(
             wordsAdded = added,
             wordsUpdated = 0,
@@ -215,3 +224,11 @@ interface DataTransferDao {
         )
     }
 }
+
+data class TransferSnapshot(
+    val words: List<WordEntity>,
+    val examples: List<WordExampleEntity>,
+    val progress: List<WordProgressEntity>,
+    val logs: List<ReviewLogEntity>,
+    val activity: List<DailyActivityEntity>,
+)

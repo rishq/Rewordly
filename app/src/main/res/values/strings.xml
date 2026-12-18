@@ -663,7 +663,7 @@
     <string name="data_restore_merge">Добавить недостающее</string>
     <string name="data_restore_merge_hint">Ничего не удаляется, прогресс на устройстве остаётся</string>
     <string name="data_restore_replace">Заменить всё</string>
-    <string name="data_restore_replace_hint">Текущие слова, прогресс и история будут удалены</string>
+    <string name="data_restore_replace_hint">Текущие слова, прогресс и история будут удалены. Настройки из копии заменят текущие.</string>
     <string name="data_restore_confirm_title">Заменить все данные?</string>
     <string name="data_restore_confirm_message">Текущий словарь, прогресс и история будут удалены и заменены содержимым копии. Отменить это действие нельзя.</string>
     <string name="data_restore_confirm">Восстановить</string>
@@ -691,4 +691,5 @@
     <string name="ai_offline_title">Нет подключения</string>
     <string name="ai_offline_message">Для генерации слов нужен интернет. Сохранённые слова, поиск и повторение работают без него.</string>
     <string name="ai_offline_retry">Повторить</string>
+    <string name="data_settings_failed">Учебные данные восстановлены. Не удалось восстановить настройки.</string>
 </resources>

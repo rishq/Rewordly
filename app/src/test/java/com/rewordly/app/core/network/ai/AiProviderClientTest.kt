@@ -18,7 +18,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +45,27 @@ class AiProviderClientTest {
 
     private fun enqueue(code: Int, body: String = "{}") {
         scripted += code to body
+    }
+
+    @Test
+    fun oversizedResponseIsRejectedBeforeParsing() = runTest {
+        enqueue(200, " ".repeat(2 * 1024 * 1024 + 1))
+        val failure = generate() as AppResult.Failure
+        assertTrue(failure.error is AppError.InvalidResponse)
+    }
+
+    @Test
+    fun interruptedBodyReturnsFailure() = runTest {
+        val broken = object : okio.ForwardingSource(okio.Buffer()) {
+            override fun read(sink: okio.Buffer, byteCount: Long): Long = throw java.io.IOException("closed")
+        }
+        val http = OkHttpClient.Builder().addInterceptor {
+            Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).code(200)
+                .message("OK").body(broken.buffer().asResponseBody()).build()
+        }.build()
+        val provider = AiProvider.OPENAI
+        val result = AiProviderClient(http, json).generate(provider, provider.defaultModel, "test", prompt)
+        assertTrue(result is AppResult.Failure)
     }
 
     private fun client(): AiProviderClient {
