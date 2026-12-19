@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -62,15 +64,22 @@ class HomeViewModel @Inject constructor(
         val recentWords = language.flatMapLatest {
             vocabularyRepository.observeRecentWords(it, RECENT_WORDS_LIMIT)
         }
-        val plan = language.flatMapLatest { buildDailyPlan(it) }
-        val insight = language.flatMapLatest { observeInsight(it) }
+        val recommendations = language.flatMapLatest { current ->
+            channelFlow {
+                val words = vocabularyRepository.observeWords(current)
+                    .shareIn(this, SharingStarted.Lazily, replay = 1)
+                combine(buildDailyPlan.fromWords(words), observeInsight.fromWords(words)) { plan, insight ->
+                    plan to insight
+                }.collect { send(it) }
+            }
+        }
         combine(
             progressRepository.observeOverview(),
             recentWords,
-            plan,
-            insight,
+            recommendations,
             settings,
-        ) { overview, words, dailyPlan, learningInsight, userSettings ->
+        ) { overview, words, recommendationsForDay, userSettings ->
+            val (dailyPlan, learningInsight) = recommendationsForDay
             HomeUiState.Success(
                 greeting = getGreeting(),
                 overview = overview,

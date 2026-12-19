@@ -18,16 +18,25 @@ interface ReviewLogDao {
     @Upsert
     suspend fun upsertProgress(progress: WordProgressEntity)
 
-    /**
-     * Appends [log] and stores [progress] atomically. Returns false, leaving progress untouched,
-     * when the log row already exists (duplicate submission).
-     */
+    @Query("SELECT * FROM word_progress WHERE word_id = :id")
+    suspend fun currentProgress(id: String): WordProgressEntity?
+
     @Transaction
-    suspend fun record(log: ReviewLogEntity, progress: WordProgressEntity): Boolean {
-        if (insertLog(log) == -1L) return false
-        upsertProgress(progress)
-        return true
+    suspend fun record(
+        log: ReviewLogEntity,
+        restoreOnDuplicate: Boolean,
+        update: (WordProgressEntity?) -> WordProgressEntity,
+    ): Boolean {
+        val current = currentProgress(log.wordId)
+        val entry = if (restoreOnDuplicate) log.copy(intervalBefore = current?.intervalDays ?: 0) else log
+        val inserted = insertLog(entry) != -1L
+        if (inserted || restoreOnDuplicate) upsertProgress(update(current))
+        return inserted
     }
+
+    // Older entries contribute only active dates to the streak. Read just the indexed timestamp.
+    @Query("SELECT reviewed_at FROM review_log WHERE reviewed_at >= 0 AND reviewed_at < :before")
+    fun observeOlderTimes(before: Long): Flow<List<Long>>
 
     @Query("SELECT * FROM review_log WHERE reviewed_at >= :sinceMillis ORDER BY reviewed_at ASC")
     fun observeSince(sinceMillis: Long): Flow<List<ReviewLogEntity>>

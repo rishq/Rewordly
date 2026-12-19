@@ -96,17 +96,15 @@ class LearnViewModelTest {
     }
 
     @Test
-    fun theNextBatch_isPreparedWhileTheUserIsOnTheLastCard() = runTest {
+    fun switchingBatches_doesNotLoadFullVocabulary() = runTest {
         val vm = viewModel()
-        val readsAtStart = repository.vocabularyReads
-        repeat(2) { vm.onEvent(LearnUiEvent.Answer(remembered = true)) }
-        // The last card is on screen, so the vocabulary for the next batch is already read. Reading it
-        // at the boundary is what used to freeze the app for a second or two every ten words.
-        assertTrue(repository.vocabularyReads > readsAtStart)
+        repeat(3) { vm.onEvent(LearnUiEvent.Answer(remembered = true)) }
+        assertEquals(1, vm.content().total)
+        assertEquals(0, repository.vocabularyReads)
     }
 
     @Test
-    fun lastCard_staysLockedUntilSlowPrefetchFinishes() = runTest {
+    fun lastCard_staysLockedUntilBatchQueryFinishes() = runTest {
         val vm = viewModel()
         val gate = CompletableDeferred<Unit>()
         repository.vocabularyGate = gate
@@ -122,13 +120,24 @@ class LearnViewModelTest {
     }
 
     @Test
-    fun wordAddedAfterPrefetch_isInTheNextBatch() = runTest {
+    fun wordAddedDuringSession_isInTheNextBatch() = runTest {
         repository.items.value = words.take(1)
         val vm = viewModel()
         repository.items.value = words.take(2)
         time.advanceMillis(1000)
         vm.onEvent(LearnUiEvent.Answer(remembered = true))
         assertEquals(words[1].word.id, vm.currentId())
+    }
+
+    @Test
+    fun restoredDictionary_replacesMissingSessionIds() = runTest {
+        repository.items.value = words.take(2)
+        val vm = viewModel()
+        vm.setVisible(false)
+        repository.items.value = words.drop(2)
+        time.advanceMillis(1000)
+        vm.setVisible(true)
+        assertEquals(words.drop(2).map { it.word.id }.toSet(), vm.content().session.wordIds.toSet())
     }
 
     @Test

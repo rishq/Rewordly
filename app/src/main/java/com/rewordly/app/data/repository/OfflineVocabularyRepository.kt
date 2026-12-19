@@ -25,6 +25,7 @@ import com.rewordly.app.domain.repository.SeedPackTracker
 import com.rewordly.app.domain.repository.VocabularyRepository
 import com.rewordly.app.domain.service.ImportLimits
 import com.rewordly.app.domain.service.VocabularyImportParser
+import com.rewordly.app.domain.usecase.StudyQueueBuilder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 @Singleton
 class OfflineVocabularyRepository @Inject constructor(
@@ -130,6 +132,12 @@ class OfflineVocabularyRepository @Inject constructor(
         // The whole vocabulary is mapped here, thousands of words at a time, so it has no business on
         // the main thread.
         wordDao.observeAll(language.tag).map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    override suspend fun studyBatch(language: LearningLanguage, size: Int): List<String> =
+        withContext(Dispatchers.Default) {
+            val candidates = wordDao.studyCandidates(language.tag)
+            StudyQueueBuilder.pick(candidates, size) { it.fresh }.map { it.id }
+        }
 
     override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> = wordDao.observeStudyIds(language.tag)
 

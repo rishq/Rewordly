@@ -9,7 +9,6 @@ import com.rewordly.app.domain.model.isUntouched
 import com.rewordly.app.domain.repository.VocabularyRepository
 import javax.inject.Inject
 import kotlin.random.Random
-import kotlinx.coroutines.flow.first
 
 /**
  * Builds the study session shown by the "Cards" tab: a random mix of words the user has never seen and
@@ -21,19 +20,13 @@ class StartLearningSessionUseCase @Inject constructor(
     private val timeProvider: TimeProvider,
 ) {
     suspend operator fun invoke(language: LearningLanguage, size: Int = DEFAULT_SIZE): LearningSession =
-        build(vocabularyRepository.observeWords(language).first(), size)
+        newSession(vocabularyRepository.studyBatch(language, size))
 
-    /**
-     * The same batch from a vocabulary that was read earlier.
-     *
-     * Reading the whole vocabulary is the slow part of starting a batch, so a caller that already has
-     * it does not wait for it again.
-     */
-    fun build(words: List<WordWithProgress>, size: Int = DEFAULT_SIZE): LearningSession {
+    private fun newSession(ids: List<String>): LearningSession {
         val startedAt = timeProvider.nowMillis()
         return LearningSession(
             sessionId = sessionId(startedAt),
-            wordIds = StudyQueueBuilder.build(words, size).map { it.word.id },
+            wordIds = ids,
             startedAt = startedAt,
         )
     }
@@ -53,21 +46,36 @@ class StartLearningSessionUseCase @Inject constructor(
  */
 object StudyQueueBuilder {
     fun build(words: List<WordWithProgress>, size: Int, random: Random = Random.Default): List<WordWithProgress> {
+        return pick(words, size, random) { if (it.progress.isGraduated) null else it.progress.isUntouched }
+    }
+
+    /** Null excludes the item. Draw only the requested prefix of a Fisher-Yates shuffle. */
+    internal inline fun <T> pick(
+        pool: List<T>,
+        size: Int,
+        random: Random = Random.Default,
+        classify: (T) -> Boolean?,
+    ): List<T> {
         if (size <= 0) return emptyList()
-        val pool = words.filterNot { it.progress.isGraduated }
-        val fresh = ArrayDeque(pool.filter { it.progress.isUntouched }.shuffled(random))
-        val inProgress = ArrayDeque(pool.filterNot { it.progress.isUntouched }.shuffled(random))
-        val picked = ArrayList<WordWithProgress>(minOf(size, pool.size))
-        var preferFresh = random.nextBoolean()
-        while (picked.size < size && (fresh.isNotEmpty() || inProgress.isNotEmpty())) {
-            val takeFresh = when {
-                inProgress.isEmpty() -> true
-                fresh.isEmpty() -> false
-                else -> preferFresh
+        val fresh = ArrayList<T>()
+        val active = ArrayList<T>()
+        for (item in pool) {
+            when (classify(item)) {
+                true -> fresh.add(item)
+                false -> active.add(item)
+                null -> continue
             }
-            picked += if (takeFresh) fresh.removeFirst() else inProgress.removeFirst()
+        }
+        val result = ArrayList<T>(minOf(size, fresh.size + active.size))
+        var preferFresh = random.nextBoolean()
+        while (result.size < size && (fresh.isNotEmpty() || active.isNotEmpty())) {
+            val group = if (active.isEmpty() || (preferFresh && fresh.isNotEmpty())) fresh else active
+            val index = random.nextInt(group.size)
+            result.add(group[index])
+            group[index] = group.last()
+            group.removeAt(group.lastIndex)
             preferFresh = !preferFresh
         }
-        return picked
+        return result
     }
 }

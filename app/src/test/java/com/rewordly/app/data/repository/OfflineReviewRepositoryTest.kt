@@ -59,6 +59,19 @@ class OfflineReviewRepositoryTest {
     }
 
     @Test
+    fun reviewPreservesChangesMadeBetweenSchedulingAndRecording() = runTest {
+        startStudying(id, "learn-1")
+        logDao.beforeRecord = {
+            progressDao.upsert(progressDao.get(id)!!.copy(isSaved = true, views = 7))
+        }
+        submit(id, "review-1", ReviewRating.GOOD, durationMs = 4000)
+        val row = progressDao.get(id)!!
+        assertTrue(row.isSaved)
+        assertEquals(7, row.views)
+        assertEquals(1, row.correctAnswers)
+    }
+
+    @Test
     fun submitReview_storesTheScheduleCountersAndALogEntry() = runTest {
         startStudying(id, "learn-1")
         time.advanceDays(1)

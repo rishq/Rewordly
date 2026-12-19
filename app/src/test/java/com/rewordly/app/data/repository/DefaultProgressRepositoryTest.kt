@@ -11,6 +11,7 @@ import com.rewordly.app.testing.FakeWordDao
 import com.rewordly.app.testing.FakeWordProgressDao
 import com.rewordly.app.testing.TestTimeProvider
 import com.rewordly.app.testing.progressOf
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -39,6 +40,26 @@ class DefaultProgressRepositoryTest {
         ComputeStreakUseCase(),
         backgroundScope,
     )
+
+    @Test
+    fun streakIncludesDaysBeforeHistoryWindow() = runTest {
+        activityDao.rows.value = List(400) {
+            DailyActivityEntity(time.today().minusDays(it.toLong()).toString(), wordsLearned = 1, wordsReviewed = 0)
+        }
+        assertEquals(400, repository().observeOverview().first().streak.current)
+    }
+
+    @Test
+    fun activeOverview_rollsOverAtMidnight() = runTest {
+        time.setNow(time.startOfTomorrowMillis() - 1000)
+        val tomorrow = time.today().plusDays(1)
+        val repo = repository()
+        val next = async { repo.observeOverview().first { it.today.date == tomorrow } }
+        assertEquals(time.today(), repo.observeOverview().first().today.date)
+        time.advanceMillis(1000)
+        kotlinx.coroutines.delay(1001)
+        assertEquals(tomorrow, next.await().today.date)
+    }
 
     @Test
     fun overview_usesTheStoredDailyGoalAndRealCounts() = runTest {

@@ -10,11 +10,16 @@ import javax.inject.Inject
  * A day counts as active when at least one word was learned or reviewed. No scheduling involved.
  */
 class ComputeStreakUseCase @Inject constructor() {
-    operator fun invoke(activity: List<DailyActivity>, today: LocalDate): Streak = compute(activity, today)
+    operator fun invoke(
+        activity: List<DailyActivity>,
+        today: LocalDate,
+        earlierDays: Set<LocalDate> = emptySet(),
+    ): Streak = compute(activity, today, earlierDays)
 
     companion object {
-        fun compute(activity: List<DailyActivity>, today: LocalDate): Streak {
+        fun compute(activity: List<DailyActivity>, today: LocalDate, earlierDays: Set<LocalDate> = emptySet()): Streak {
             val activeDays = activity.filter { it.actions > 0 }.map { it.date }.toSortedSet()
+            activeDays.addAll(earlierDays)
             if (activeDays.isEmpty()) return Streak()
             val lastActive = activeDays.last()
             val current = when {

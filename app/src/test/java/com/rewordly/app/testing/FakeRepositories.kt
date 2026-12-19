@@ -55,6 +55,13 @@ class FakeVocabularyRepository(words: List<WordWithProgress>) : VocabularyReposi
         return items.onStart { vocabularyGate?.await() }.map { list -> failure?.let { throw it } ?: list }
     }
 
+    override suspend fun studyBatch(language: LearningLanguage, size: Int): List<String> {
+        vocabularyGate?.await()
+        return com.rewordly.app.domain.usecase.StudyQueueBuilder.build(
+            items.value.filter { it.word.language == language }, size,
+        ).map { it.word.id }
+    }
+
     override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> = items.map { list ->
         list.filter { it.word.language == language && !it.progress.isGraduated }.map { it.word.id }
     }

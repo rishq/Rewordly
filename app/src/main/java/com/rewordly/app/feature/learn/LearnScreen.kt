@@ -2,7 +2,6 @@ package com.rewordly.app.feature.learn
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -79,6 +78,10 @@ import com.rewordly.app.core.ui.theme.extraColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LearnScreen(onOpenWord: (String) -> Unit, viewModel: LearnViewModel = hiltViewModel()) {
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.setVisible(true)
+        onStopOrDispose { viewModel.setVisible(false) }
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.learn_title)) }) }) { padding ->
         when (val state = uiState) {
@@ -143,15 +146,11 @@ fun LearnContent(
                         .widthIn(max = Dimens.maxContentWidth)
                         .fillMaxWidth(),
                 ) {
-                    // Fading the outgoing word into the next one keeps the swipe-off, answer and new card one motion.
-                    Crossfade(
-                        targetState = state.current.word to state.revealed,
-                        animationSpec = tween(motionMillis(220)),
-                        label = "learn-card",
-                    ) { (word, revealed) ->
+                    // Dispose the old face before centering the next one, including any reveal animation.
+                    key(state.cardKey) {
                         StudyCard(
-                            word = word,
-                            revealed = revealed,
+                            word = state.current.word,
+                            revealed = state.revealed,
                             englishFirst = state.isFirstEncounter,
                             cardHeight = cardHeight,
                             saved = state.current.progress.isSaved,

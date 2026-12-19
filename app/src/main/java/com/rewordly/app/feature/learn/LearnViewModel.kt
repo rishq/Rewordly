@@ -8,7 +8,6 @@ import com.rewordly.app.core.common.TimeProvider
 import com.rewordly.app.domain.model.LearningSession
 import com.rewordly.app.domain.model.ReviewRating
 import com.rewordly.app.domain.model.WordWithProgress
-import com.rewordly.app.domain.model.isGraduated
 import com.rewordly.app.domain.model.isUntouched
 import com.rewordly.app.domain.repository.SettingsRepository
 import com.rewordly.app.domain.repository.VocabularyRepository
@@ -19,9 +18,9 @@ import com.rewordly.app.domain.usecase.SubmitReviewAnswerUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.random.Random
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -152,8 +151,11 @@ class LearnViewModel @Inject constructor(
     private val flags = MutableStateFlow(CardFlags())
     private var shownAt: Long = 0L
 
-    /** The vocabulary as of the last card, so the next batch can be built without reading it again. */
-    private var preparedVocabulary: Deferred<List<WordWithProgress>>? = null
+    private val visible = MutableStateFlow(true)
+
+    fun setVisible(value: Boolean) {
+        visible.value = value
+    }
 
     /**
      * Only the words the session actually uses. Observing the whole vocabulary meant every recorded view
@@ -164,12 +166,24 @@ class LearnViewModel @Inject constructor(
      * The ids travel with the words: when a new batch starts, the words on hand still belong to the old
      * one for a moment, and the pair is what tells the two apart.
      */
-    private val words = session
-        .distinctUntilChangedBy { it?.sessionId to it?.wordIds }
-        .flatMapLatest { batch ->
-            val ids = batch?.wordIds.orEmpty()
-            vocabularyRepository.observeWordsByIds(ids).map { WordSet(batch?.sessionId, ids, it) }
-        }
+    private val words = visible.flatMapLatest { active ->
+        if (!active) return@flatMapLatest emptyFlow()
+        session
+            .distinctUntilChangedBy { it?.sessionId to it?.wordIds }
+            .flatMapLatest { batch ->
+                val ids = batch?.wordIds.orEmpty()
+                vocabularyRepository.observeWordsByIds(ids).map { rows ->
+                    if (batch != null && rows.size != ids.size && session.value?.sessionId == batch.sessionId) {
+                        val replacement = buildSession()
+                        if (session.value?.sessionId == batch.sessionId) {
+                            flags.value = CardFlags()
+                            session.value = replacement.also(::persist)
+                        }
+                    }
+                    WordSet(batch?.sessionId, ids, rows)
+                }
+            }
+    }
 
     /**
      * The queue is a batch of [settings.dailyGoal] cards; finishing one chains straight into the
@@ -190,13 +204,15 @@ class LearnViewModel @Inject constructor(
         }
         // An empty tab may stay alive while the user adds words on another tab.
         viewModelScope.launch {
-            session.map { it?.wordIds?.isEmpty() == true }.distinctUntilChanged().collect { empty ->
-                if (empty) {
-                    val language = settingsRepository.settings.first().learningLanguage
-                    vocabularyRepository.observeStudyIds(language).first { it.isNotEmpty() }
-                    startNewSession()
+            combine(session, visible) { batch, active -> active && batch?.wordIds?.isEmpty() == true }
+                .distinctUntilChanged()
+                .collectLatest { empty ->
+                    if (empty) {
+                        val language = settingsRepository.settings.first().learningLanguage
+                        vocabularyRepository.observeStudyIds(language).first { it.isNotEmpty() }
+                        startNewSession()
+                    }
                 }
-            }
         }
         // The same word can appear on both sides of a batch boundary.
         viewModelScope.launch {
@@ -207,18 +223,6 @@ class LearnViewModel @Inject constructor(
                     if (card != null) {
                         shownAt = timeProvider.nowMillis()
                         vocabularyRepository.recordView(card.second)
-                    }
-                }
-        }
-        // The batch after this one is built while the user is still on the last card, so the cards
-        // continue without a pause and without a loading screen in between.
-        viewModelScope.launch {
-            uiState
-                .map { it as? LearnUiState.Content }
-                .distinctUntilChangedBy { it?.cardKey }
-                .collect { content ->
-                    if (content != null && content.total > 0 && content.index >= content.total - 1) {
-                        prepareNextBatch()
                     }
                 }
         }
@@ -256,8 +260,8 @@ class LearnViewModel @Inject constructor(
     }
 
     /**
-     * An option is never answered silently: the picked button colours itself first — green when it is
-     * right, red when it is not — and only a correct pick advances, after the flash has been seen.
+     * An option is never answered silently: the picked button colours itself first вЂ” green when it is
+     * right, red when it is not вЂ” and only a correct pick advances, after the flash has been seen.
      */
     private fun pickVariant(text: String) {
         val current = flags.value
@@ -381,6 +385,7 @@ class LearnViewModel @Inject constructor(
                     durationMs = duration,
                 )
             }
+            if (session.value?.sessionId != sessionId) return@launch
             if (stored is AppResult.Success) {
                 complete(word.word.id)
                 flags.value = CardFlags()
@@ -405,17 +410,14 @@ class LearnViewModel @Inject constructor(
 
     /**
      * Finishes the card and in one breath continues the loop: if this was the last card of the batch,
-     * the next one starts without an end screen — the user simply never runs out of cards.
+     * the next one starts without an end screen вЂ” the user simply never runs out of cards.
      */
     private suspend fun complete(wordId: String) {
         val current = session.value ?: return
         val completed = current.completedWordIds + wordId
         if (completed.size >= current.total) {
-            // Keep the current card locked until both the prefetch and the fresh membership check finish.
-            val prepared = preparedVocabulary?.await()
-            preparedVocabulary = null
-            val next = if (prepared != null) buildNextSession(current, prepared) else buildSession()
-            session.value = next.also(::persist)
+            val next = buildSession()
+            if (session.value == current) session.value = next.also(::persist)
             return
         }
         session.value = current.copy(
@@ -423,43 +425,6 @@ class LearnViewModel @Inject constructor(
             completedAt = null,
             currentPosition = current.currentPosition + 1,
         ).also(::persist)
-    }
-
-    /**
-     * Builds the batch that comes after the current one.
-     *
-     * Reading the whole vocabulary is the slow part of it, and doing that while the app shows a
-     * loading screen is what used to make the cards stop every ten words. The vocabulary is therefore
-     * read while the user is still on the last card, in the background.
-     */
-    private fun prepareNextBatch() {
-        if (preparedVocabulary != null) return
-        preparedVocabulary = viewModelScope.async {
-            val language = settingsRepository.settings.first().learningLanguage
-            // The repository maps the whole vocabulary off the main thread, so the card on screen does
-            // not stutter while the next batch is being prepared.
-            vocabularyRepository.observeWords(language).first()
-        }
-    }
-
-    /**
-     * The next batch, built from the vocabulary that was read while the user was on the last card.
-     *
-     * The words of the batch that just ended are read once more: the last answer may have graduated
-     * one of them, and a word the user has already mastered must not come back in the next batch.
-     */
-    private suspend fun buildNextSession(
-        current: LearningSession,
-        vocabulary: List<WordWithProgress>,
-    ): LearningSession {
-        val settings = settingsRepository.settings.first()
-        val answered = vocabularyRepository.observeWordsByIds(current.wordIds).first().associateBy { it.word.id }
-        val merged = vocabulary.map { word -> answered[word.word.id] ?: word }
-        val eligible = merged.filterNot { it.progress.isGraduated }.map { it.word.id }.toSet()
-        // Imports, restores or a change on another tab can invalidate the prefetched pool.
-        val liveIds = vocabularyRepository.observeStudyIds(settings.learningLanguage).first()
-        if (eligible != liveIds.toSet()) return startLearningSession(settings.learningLanguage, settings.dailyGoal)
-        return startLearningSession.build(merged, settings.dailyGoal)
     }
 
     private suspend fun buildSession(): LearningSession {

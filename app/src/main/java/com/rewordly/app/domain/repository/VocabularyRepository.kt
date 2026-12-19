@@ -12,6 +12,8 @@ interface VocabularyRepository {
 
     fun observeWords(language: LearningLanguage): Flow<List<WordWithProgress>>
 
+    suspend fun studyBatch(language: LearningLanguage, size: Int): List<String>
+
     /** Current study pool without loading every example or definition. */
     fun observeStudyIds(language: LearningLanguage): Flow<List<String>>
 

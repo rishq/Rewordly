@@ -56,6 +56,14 @@ class FakeWordDao(words: List<Word> = emptyList()) : WordDao {
         words.filter { it.language == language && it.id !in learned }.map { it.id }
     }
 
+    override suspend fun studyCandidates(language: String) = entities.value.filter { it.language == language }
+        .mapNotNull { word ->
+            val row = progress.value.find { it.wordId == word.id }
+            if (row?.status == "LEARNED") null else com.rewordly.app.core.database.dao.StudyCandidate(
+                word.id, row == null || (row.status == "NEW" && row.correctAnswers + row.incorrectAnswers == 0),
+            )
+        }
+
     override fun observeAll(language: String): Flow<List<PopulatedWord>> =
         entities.map { list -> list.filter { it.language == language }.sortedBy { it.createdAt }.map(::populate) }
 
@@ -187,9 +195,19 @@ class FakeReviewLogDao(
         return id
     }
 
+    var beforeRecord: suspend () -> Unit = {}
+
+    override suspend fun currentProgress(id: String): WordProgressEntity? {
+        beforeRecord()
+        return progress.value.firstOrNull { it.wordId == id }
+    }
+
     override suspend fun upsertProgress(progress: WordProgressEntity) {
         this.progress.value = this.progress.value.filterNot { it.wordId == progress.wordId } + progress
     }
+
+    override fun observeOlderTimes(before: Long): Flow<List<Long>> =
+        logs.map { list -> list.map { it.reviewedAt }.filter { it in 0L until before } }
 
     override fun observeSince(sinceMillis: Long): Flow<List<ReviewLogEntity>> =
         logs.map { list -> list.filter { it.reviewedAt >= sinceMillis }.sortedBy { it.reviewedAt } }

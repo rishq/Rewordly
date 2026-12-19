@@ -12,7 +12,7 @@ import com.rewordly.app.domain.model.DailyActivity
 import com.rewordly.app.domain.model.DailyProgress
 import com.rewordly.app.domain.model.ProgressOverview
 import com.rewordly.app.domain.model.ReviewHistory
-import com.rewordly.app.domain.model.ReviewLogEntry
+import com.rewordly.app.domain.model.ReviewDay
 import com.rewordly.app.domain.model.ReviewStatistics
 import com.rewordly.app.domain.repository.ProgressRepository
 import com.rewordly.app.domain.repository.SettingsRepository
@@ -26,6 +26,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -48,31 +51,33 @@ class DefaultProgressRepository @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
 ) : ProgressRepository {
 
-    private val overviewLock = Any()
-    private var overviewDay: LocalDate? = null
-    private var sharedOverview: Flow<ProgressOverview>? = null
-
-    /**
-     * One shared overview for the current local day, however many callers ask for it.
-     *
-     * Home, Progress, the widget and the encouragement notifier each used to build their own cold copy,
-     * so every `word_progress` write fanned out into several full-table scans. They now share a single
-     * subscription. The flow is rebuilt when the local day rolls over, because the window it captures
-     * (today, the due boundary) moves with the calendar - that is also what lets the notifier re-subscribe
-     * each morning and stop reporting yesterday's numbers.
-     */
-    override fun observeOverview(): Flow<ProgressOverview> {
-        val today = timeProvider.today()
-        return synchronized(overviewLock) {
-            val cached = if (overviewDay == today) sharedOverview else null
-            cached ?: buildOverview(today)
-                .shareIn(scope, SharingStarted.WhileSubscribed(OVERVIEW_STOP_TIMEOUT_MILLIS), replay = 1)
-                .also { shared ->
-                    overviewDay = today
-                    sharedOverview = shared
-                }
+    private val calendar = flow {
+        while (true) {
+            emit(timeProvider.today() to timeProvider.zone())
+            delay((timeProvider.startOfTomorrowMillis() - timeProvider.nowMillis()).coerceIn(1L, 60_000L))
         }
-    }
+    }.distinctUntilChanged().shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+    private val sharing = SharingStarted.WhileSubscribed(OVERVIEW_STOP_TIMEOUT_MILLIS, replayExpirationMillis = 0)
+
+    // Group once per log change, independent of progress updates (views, favourites, goals).
+    private val grouped = calendar.flatMapLatest { (today, zone) ->
+        reviewLogDao.observeSince(historyStart(today)).map { rows ->
+            today to ReviewHistoryCalculator.byDay(rows.map { it.toDomain() }, zone)
+        }
+    }.shareIn(scope, sharing, replay = 1)
+
+    private fun historyStart(today: LocalDate) = today.minusDays((ACTIVITY_WINDOW_DAYS - 1).toLong())
+        .atStartOfDay(timeProvider.zone()).toInstant().toEpochMilli()
+
+    private fun daysFor(today: LocalDate): Flow<List<ReviewDay>> =
+        grouped.filter { it.first == today }.map { it.second }
+
+    private val overview = calendar.flatMapLatest { (today, _) -> buildOverview(today) }
+        .shareIn(scope, sharing, replay = 1)
+
+    override fun observeOverview(): Flow<ProgressOverview> =
+        overview.filter { it.today.date == timeProvider.today() }
 
     private fun buildOverview(today: LocalDate): Flow<ProgressOverview> {
         val goalAndTotal = settingsRepository.settings
@@ -84,15 +89,16 @@ class DefaultProgressRepository @Inject constructor(
             progressDao.observeCounts(dueBoundary(), invalidBoundary()),
             goalAndTotal,
             activityDao.observeRange(
-                fromDay = today.minusDays((ACTIVITY_WINDOW_DAYS - 1).toLong()).toStorageKey(),
+                fromDay = "0001-01-01",
                 toDay = today.toStorageKey(),
             ),
-            observeLog(),
-        ) { counts, totals, legacy, log ->
+            daysFor(today),
+            reviewLogDao.observeOlderTimes(historyStart(today)).distinctUntilChanged().map { times ->
+                val zone = timeProvider.zone()
+                times.mapTo(mutableSetOf()) { ReviewHistoryCalculator.localDate(it, zone) }
+            },
+        ) { counts, totals, legacy, days, olderDates ->
             val (goal, totalWords) = totals
-            val zone = timeProvider.zone()
-            // The log is grouped once and reused: `activity` and the "reviewed today" figure both need it.
-            val days = ReviewHistoryCalculator.byDay(log, zone)
             val byDay = ReviewHistoryCalculator.activity(days, legacy.map { it.toDomain() })
                 .associateBy { it.date }
             val reviewedToday = days.firstOrNull { it.date == today }?.reviewedWords ?: 0
@@ -105,7 +111,7 @@ class DefaultProgressRepository @Inject constructor(
                 reviewedToday = reviewedToday,
                 savedWords = counts.saved,
                 totalWords = totalWords,
-                streak = computeStreak(byDay.values.toList(), today),
+                streak = computeStreak(byDay.values.toList(), today, olderDates),
                 activity = (CHART_WINDOW_DAYS - 1 downTo 0).map { offset ->
                     val date = today.minusDays(offset.toLong())
                     progressOf(byDay[date], date, goal)
@@ -114,15 +120,13 @@ class DefaultProgressRepository @Inject constructor(
         }
     }
 
-    override fun observeStatistics(): Flow<ReviewStatistics> {
-        val today = timeProvider.today()
-        return combine(
+    override fun observeStatistics(): Flow<ReviewStatistics> = calendar.flatMapLatest { (today, _) ->
+        combine(
             progressDao.observeCounts(dueBoundary(), invalidBoundary()),
             reviewLogDao.observeTotals(),
-            observeLog(),
-        ) { counts, totals, log ->
-            val reviewedToday = ReviewHistoryCalculator.byDay(log, timeProvider.zone())
-                .firstOrNull { it.date == today }?.reviewedWords ?: 0
+            daysFor(today),
+        ) { counts, totals, days ->
+            val reviewedToday = days.firstOrNull { it.date == today }?.reviewedWords ?: 0
             ReviewStatisticsCalculator.calculate(
                 totals = ReviewTotals(totals.total, totals.correct, totals.qualitySum),
                 wordsRemembered = counts.remembered,
@@ -133,15 +137,7 @@ class DefaultProgressRepository @Inject constructor(
         }
     }
 
-    override fun observeHistory(): Flow<ReviewHistory> = observeLog().map {
-        ReviewHistory(ReviewHistoryCalculator.byDay(it, timeProvider.zone()))
-    }
-
-    private fun observeLog(): Flow<List<ReviewLogEntry>> {
-        val since = timeProvider.today().minusDays((ACTIVITY_WINDOW_DAYS - 1).toLong())
-            .atStartOfDay(timeProvider.zone()).toInstant().toEpochMilli()
-        return reviewLogDao.observeSince(since).map { rows -> rows.map { it.toDomain() } }
-    }
+    override fun observeHistory(): Flow<ReviewHistory> = grouped.map { ReviewHistory(it.second) }
 
     private fun dueBoundary(): Long = timeProvider.startOfTomorrowMillis()
 

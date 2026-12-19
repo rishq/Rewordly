@@ -29,12 +29,6 @@ class OfflineReviewRepository @Inject constructor(
     override suspend fun getProgress(wordId: String): AppResult<WordProgress> = safeDbCall { progress(wordId) }
 
     override suspend fun submitReview(submission: ReviewSubmission): AppResult<ReviewSubmitResult> = safeDbCall {
-        val current = progress(submission.wordId)
-        val correct = submission.quality.isCorrect
-        val updated = current.withReviewState(submission.newState).copy(
-            correctAnswers = current.correctAnswers + if (correct) 1 else 0,
-            incorrectAnswers = current.incorrectAnswers + if (correct) 0 else 1,
-        )
         val log = ReviewLogEntity(
             wordId = submission.wordId,
             sessionId = submission.sessionId,
@@ -45,13 +39,19 @@ class OfflineReviewRepository @Inject constructor(
             intervalBefore = submission.previousIntervalDays,
             intervalAfter = submission.newState.intervalDays,
         )
-        val applied = reviewLogDao.record(log, updated.toEntity(updatedAt = timeProvider.nowMillis()))
+        val applied = reviewLogDao.record(log, restoreOnDuplicate = false) { row ->
+            val current = row?.toDomain() ?: WordProgress(wordId = submission.wordId)
+            val correct = submission.quality.isCorrect
+            current.withReviewState(submission.newState).copy(
+                correctAnswers = current.correctAnswers + if (correct) 1 else 0,
+                incorrectAnswers = current.incorrectAnswers + if (correct) 0 else 1,
+            ).toEntity(timeProvider.nowMillis())
+        }
         if (applied) ReviewSubmitResult.Applied(submission.newState) else ReviewSubmitResult.Duplicate
     }
 
     override suspend fun markLearned(wordId: String, sessionId: String, state: ReviewState, at: Long): AppResult<Unit> =
         safeDbCall {
-            val current = progress(wordId)
             val log = ReviewLogEntity(
                 wordId = wordId,
                 sessionId = sessionId,
@@ -59,20 +59,23 @@ class OfflineReviewRepository @Inject constructor(
                 quality = LEARN_QUALITY,
                 reviewedAt = at,
                 durationMs = null,
-                intervalBefore = current.intervalDays,
+                intervalBefore = 0, // Filled from the row inside the DAO transaction.
                 intervalAfter = state.intervalDays,
             )
             // A repeated mark inside one session keeps the log single but still restores the schedule.
-            if (!reviewLogDao.record(log, current.withReviewState(state).toEntity(timeProvider.nowMillis()))) {
-                progressDao.upsert(current.withReviewState(state).toEntity(timeProvider.nowMillis()))
+            reviewLogDao.record(log, restoreOnDuplicate = true) { row ->
+                (row?.toDomain() ?: WordProgress(wordId = wordId)).withReviewState(state)
+                    .toEntity(timeProvider.nowMillis())
             }
+            Unit
         }
 
     override suspend fun markNotLearned(wordId: String): AppResult<Unit> = safeDbCall {
-        val reset = progress(wordId).withReviewState(
-            ReviewState(wordId = wordId, learningStatus = WordStatus.NEW),
-        )
-        progressDao.upsert(reset.toEntity(timeProvider.nowMillis()))
+        val now = timeProvider.nowMillis()
+        progressDao.update(wordId, WordProgress(wordId = wordId).toEntity(now)) {
+            it.toDomain().withReviewState(ReviewState(wordId = wordId, learningStatus = WordStatus.NEW))
+                .toEntity(now)
+        }
     }
 
     override suspend fun countDue(): AppResult<Int> = safeDbCall {

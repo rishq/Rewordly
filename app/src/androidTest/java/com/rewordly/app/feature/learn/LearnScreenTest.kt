@@ -53,19 +53,21 @@ class LearnScreenTest {
         pickedVariant: String? = null,
         correctPick: Boolean = false,
         variants: List<String> = items.map { it.word.text },
+        currentPosition: () -> Int = { position },
         failed: () -> Boolean = { false },
     ) {
-        val progress = if (firstEncounter) {
-            WordProgress(items[position].word.id)
-        } else {
-            WordProgress(items[position].word.id, status = WordStatus.LEARNING, correctAnswers = 1)
-        }
         compose.setRewordlyContent {
+            val index = currentPosition()
+            val progress = if (firstEncounter) {
+                WordProgress(items[index].word.id)
+            } else {
+                WordProgress(items[index].word.id, status = WordStatus.LEARNING, correctAnswers = 1)
+            }
             LearnContent(
                 state = LearnUiState.Content(
-                    session = session.copy(currentPosition = position),
+                    session = session.copy(currentPosition = index),
                     items = items,
-                    current = items[position].copy(progress = progress),
+                    current = items[index].copy(progress = progress),
                     variants = variants,
                     answerMode = answerMode,
                     typed = typed,
@@ -79,6 +81,23 @@ class LearnScreenTest {
                 onEvent = { events += it },
                 onOpenWord = { openedWordId = it },
             )
+        }
+    }
+
+    @Test
+    fun changingCard_removesPreviousWordOnFirstFrame() {
+        val index = mutableStateOf(0)
+        show(currentPosition = { index.value })
+        compose.mainClock.autoAdvance = false
+        try {
+            for (next in 1..2) {
+                compose.runOnIdle { index.value = next }
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithText(items[next - 1].word.text, useUnmergedTree = true).assertDoesNotExist()
+                compose.onNodeWithText(items[next].word.text, useUnmergedTree = true).assertIsDisplayed()
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
     }
 
@@ -195,7 +214,8 @@ class LearnScreenTest {
     fun aWrongAnswer_replacesThePanelWithTheRightWord() {
         show(firstEncounter = false, answerMode = StudyMode.TYPE, typeMismatch = true)
         compose.onNodeWithText(uiString(R.string.learn_type_mismatch)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(items[0].word.text, useUnmergedTree = true).assertIsDisplayed()
+        // The answer can sit below the viewport even when the error heading is visible.
+        compose.onNodeWithText(items[0].word.text, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(uiString(R.string.learn_type_hint)).assertDoesNotExist()
         compose.onNodeWithText(uiString(R.string.learn_type_check)).assertDoesNotExist()
     }

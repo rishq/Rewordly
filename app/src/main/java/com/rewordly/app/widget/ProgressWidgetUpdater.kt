@@ -8,6 +8,8 @@ import com.rewordly.app.domain.repository.ProgressRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -23,15 +25,21 @@ class ProgressWidgetUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
     private val progressRepository: ProgressRepository,
 ) {
-    /** Never returns; run it in an app scope. */
+    private val placed = MutableStateFlow(hasPlacedWidgets())
+
+    fun setPlaced(value: Boolean) {
+        placed.value = value
+    }
+
     suspend fun observe() {
-        // With no widget placed there is nothing to push to, and Glance's updateAll is not cheap. A widget
-        // added later still renders correctly, because the launcher rebuilds it from the current data.
-        if (!hasPlacedWidgets()) return
-        progressRepository.observeOverview()
-            .map(WidgetStateMapper::from)
-            .distinctUntilChanged()
-            .collect { refresh() }
+        placed.collectLatest { enabled ->
+            if (enabled) {
+                progressRepository.observeOverview()
+                    .map(WidgetStateMapper::from)
+                    .distinctUntilChanged()
+                    .collect { refresh() }
+            }
+        }
     }
 
     private fun hasPlacedWidgets(): Boolean {

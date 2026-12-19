@@ -50,6 +50,8 @@ import kotlinx.coroutines.flow.first
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
+    fun widgetUpdater(): ProgressWidgetUpdater
+
     fun progressRepository(): ProgressRepository
 
     fun settingsRepository(): SettingsRepository
@@ -209,4 +211,14 @@ class RefreshWidgetAction : ActionCallback {
 
 class ProgressWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ProgressWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        EntryPoints.get(context.applicationContext, WidgetEntryPoint::class.java).widgetUpdater().setPlaced(true)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        EntryPoints.get(context.applicationContext, WidgetEntryPoint::class.java).widgetUpdater().setPlaced(false)
+    }
 }

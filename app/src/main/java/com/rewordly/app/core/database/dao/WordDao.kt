@@ -28,6 +28,17 @@ interface WordDao {
     )
     fun observeStudyIds(language: String): Flow<List<String>>
 
+    @Query(
+        """
+        SELECT w.id, CASE WHEN p.word_id IS NULL OR
+            (p.status = 'NEW' AND p.correct_answers + p.incorrect_answers = 0)
+            THEN 1 ELSE 0 END AS fresh
+        FROM words w LEFT JOIN word_progress p ON p.word_id = w.id
+        WHERE w.language = :language AND (p.status IS NULL OR p.status != 'LEARNED')
+        """,
+    )
+    suspend fun studyCandidates(language: String): List<StudyCandidate>
+
     @Transaction
     @Query("SELECT * FROM words WHERE language = :language ORDER BY created_at ASC, text ASC")
     fun observeAll(language: String): Flow<List<PopulatedWord>>
@@ -104,3 +115,5 @@ interface WordDao {
 }
 
 data class WordKeyRow(val id: String, val text: String)
+
+data class StudyCandidate(val id: String, val fresh: Boolean)
