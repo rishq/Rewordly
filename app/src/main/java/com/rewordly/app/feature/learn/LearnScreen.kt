@@ -1,10 +1,10 @@
 package com.rewordly.app.feature.learn
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,14 +51,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -69,7 +71,7 @@ import com.rewordly.app.core.ui.components.PrimaryButton
 import com.rewordly.app.core.ui.components.SecondaryButton
 import com.rewordly.app.core.ui.components.StudyAnswerBar
 import com.rewordly.app.core.ui.components.SwipeableCard
-import com.rewordly.app.core.ui.motionMillis
+import com.rewordly.app.core.ui.motionTween
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.core.ui.theme.extraColors
@@ -115,6 +117,10 @@ fun LearnContent(
     val forgotten = stringResource(
         if (state.isFirstEncounter) R.string.study_answer_study else R.string.study_answer_forgot,
     )
+    val mode = state.answerMode
+    BackHandler(enabled = mode != null && !state.isSubmitting && !state.correctPick) {
+        mode?.let { onEvent(LearnUiEvent.SelectMode(it)) }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -123,80 +129,81 @@ fun LearnContent(
     ) {
         // The card and the panel scroll; the two answers stay pinned to the bottom of the screen.
         BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            // The card takes most of the room the screen has, so the word sits in a long card and the
-            // control under it still fits: a fixed height would push the control off the screen.
-            val cardHeight = (maxHeight * CARD_HEIGHT_FRACTION)
-                .coerceIn(Dimens.vocabularyCardMinHeight, MAX_CARD_HEIGHT)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Dimens.spaceLg),
-            ) {
-                SwipeableCard(
-                    leftLabel = remembered,
-                    rightLabel = forgotten,
-                    onSwipeLeft = { onEvent(LearnUiEvent.Answer(remembered = true)) },
-                    onSwipeRight = { onEvent(LearnUiEvent.Answer(remembered = false)) },
-                    enabled = !state.isSubmitting && !state.correctPick,
-                    resetKey = state.cardKey to state.submitFailed,
-                    modifier = Modifier
-                        .widthIn(max = Dimens.maxContentWidth)
-                        .fillMaxWidth(),
-                ) {
-                    // Dispose the old face before centering the next one, including any reveal animation.
-                    key(state.cardKey) {
-                        StudyCard(
-                            word = state.current.word,
-                            revealed = state.revealed,
-                            englishFirst = state.isFirstEncounter,
-                            cardHeight = cardHeight,
-                            saved = state.current.progress.isSaved,
-                            onToggleSaved = { onEvent(LearnUiEvent.ToggleSaved) },
-                            onOpenWord = { onOpenWord(state.current.word.id) },
-                        )
-                    }
-                }
-                // The panel below grows and collapses instead of shoving the answer bar around.
-                val fadeTween = tween<Float>(motionMillis(200))
-                val sizeTween = tween<IntSize>(motionMillis(200))
-                AnimatedContent(
-                    targetState = state.panel,
-                    transitionSpec = {
-                        (fadeIn(fadeTween) + expandVertically(sizeTween)) togetherWith
-                            (fadeOut(fadeTween) + shrinkVertically(sizeTween))
-                    },
-                    label = "learn-mode-panel",
-                ) { panel ->
-                    when (panel) {
-                        LearnPanel.TYPE -> LearnTypingPanel(state = state, onEvent = onEvent)
-                        LearnPanel.OPTIONS -> LearnOptionsPanel(state = state, onEvent = onEvent)
-                        LearnPanel.VERDICT -> LearnVerdictPanel(state = state)
-                        LearnPanel.NONE -> Box(Modifier.fillMaxWidth())
-                    }
-                }
-                AnimatedVisibility(
-                    visible = state.submitFailed,
-                    enter = fadeIn(tween(motionMillis(200))) + expandVertically(tween(motionMillis(200))),
-                    exit = fadeOut(tween(motionMillis(150))) + shrinkVertically(tween(motionMillis(150))),
-                ) {
-                    Text(
-                        text = stringResource(R.string.study_submit_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
+            CardWithPanel(
+                viewport = maxHeight,
+                card = { cardHeight ->
+                    SwipeableCard(
+                        leftLabel = remembered,
+                        rightLabel = forgotten,
+                        onSwipeLeft = { onEvent(LearnUiEvent.Answer(remembered = true)) },
+                        onSwipeRight = { onEvent(LearnUiEvent.Answer(remembered = false)) },
+                        enabled = !state.isSubmitting && !state.correctPick,
+                        resetKey = state.cardKey to state.submitFailed,
                         modifier = Modifier
                             .widthIn(max = Dimens.maxContentWidth)
                             .fillMaxWidth(),
-                    )
-                }
+                    ) {
+                        // Dispose the old face before centering the next one, including any reveal animation.
+                        key(state.cardKey) {
+                            StudyCard(
+                                word = state.current.word,
+                                revealed = state.revealed,
+                                englishFirst = state.isFirstEncounter,
+                                cardHeight = cardHeight,
+                                saved = state.current.progress.isSaved,
+                                onToggleSaved = { onEvent(LearnUiEvent.ToggleSaved) },
+                                onOpenWord = { onOpenWord(state.current.word.id) },
+                            )
+                        }
+                    }
+                },
+                panel = {
+                    val fadeTween = motionTween<Float>()
+                    val sizeTween = motionTween<IntSize>()
+                    AnimatedContent(
+                        targetState = state.panel,
+                        transitionSpec = {
+                            (fadeIn(fadeTween) togetherWith fadeOut(fadeTween)).using(
+                                SizeTransform { _, _ -> sizeTween },
+                            )
+                        },
+                        label = "learn-mode-panel",
+                    ) { panel ->
+                        when (panel) {
+                            LearnPanel.TYPE -> LearnTypingPanel(state = state, onEvent = onEvent)
+                            LearnPanel.OPTIONS -> LearnOptionsPanel(state = state, onEvent = onEvent)
+                            LearnPanel.VERDICT -> LearnVerdictPanel(state = state)
+                            LearnPanel.NONE -> Box(Modifier.fillMaxWidth())
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = state.submitFailed,
+                        enter = fadeIn(motionTween()) + expandVertically(motionTween()),
+                        exit = fadeOut(motionTween()) + shrinkVertically(motionTween()),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.study_submit_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .widthIn(max = Dimens.maxContentWidth)
+                                .fillMaxWidth(),
+                        )
+                    }
+                },
+            )
+        }
+        AnimatedVisibility(
+            visible = mode == null,
+            enter = fadeIn(motionTween()) + expandVertically(motionTween()),
+            exit = fadeOut(motionTween()) + shrinkVertically(motionTween()),
+        ) {
+            Column {
+                Spacer(Modifier.height(Dimens.spaceSm))
+                LearnModeSelector(state = state, onEvent = onEvent)
             }
         }
-        // A taller card with its examples must not push the three study modes off the screen: all three
-        // are pinned next to the answer buttons, while only the card and its panel scroll.
-        Spacer(Modifier.height(Dimens.spaceSm))
-        LearnModeSelector(state = state, onEvent = onEvent)
         StudyAnswerBar(
             rememberedLabel = remembered,
             forgottenLabel = forgotten,
@@ -209,10 +216,25 @@ fun LearnContent(
     }
 }
 
-/**
- * The three ways to verify a word, always all on screen. One mode can be active at a time and is marked
- * as selected, but the other two never leave the row: the user can switch modes without the UI jumping.
+/** Measure the animated panel first so the card fills the remaining space on every frame.
+ * Long examples can still grow beyond the viewport and scroll with the panel.
  */
+@Composable
+private fun CardWithPanel(viewport: Dp, card: @Composable (Dp) -> Unit, panel: @Composable ColumnScope.() -> Unit) {
+    SubcomposeLayout(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { constraints ->
+        val controls = subcompose("panel") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, content = panel)
+        }.single().measure(constraints.copy(minHeight = 0))
+        val gap = minOf(controls.height, Dimens.spaceSm.roundToPx())
+        val height = (viewport - (controls.height + gap).toDp()).coerceAtLeast(Dimens.vocabularyCardMinHeight)
+        val face = subcompose("card") { card(height) }.single().measure(constraints.copy(minHeight = 0))
+        layout(constraints.maxWidth, face.height + gap + controls.height) {
+            face.placeRelative((constraints.maxWidth - face.width) / 2, 0)
+            controls.placeRelative((constraints.maxWidth - controls.width) / 2, face.height + gap)
+        }
+    }
+}
+
 @Composable
 private fun LearnModeSelector(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit) {
     val typeLabel = stringResource(R.string.learn_mode_type)
@@ -227,22 +249,22 @@ private fun LearnModeSelector(state: LearnUiState.Content, onEvent: (LearnUiEven
         ModeButton(
             label = typeLabel,
             icon = Icons.Outlined.Keyboard,
-            selected = state.answerMode == StudyMode.TYPE,
+            active = state.answerMode == null,
             onClick = { onEvent(LearnUiEvent.SelectMode(StudyMode.TYPE)) },
             modifier = Modifier.weight(1f),
         )
         ModeButton(
             label = seeLabel,
             icon = Icons.Outlined.Visibility,
-            selected = state.answerMode == StudyMode.SEE,
+            active = state.answerMode == null,
             onClick = { onEvent(LearnUiEvent.SelectMode(StudyMode.SEE)) },
             modifier = Modifier.weight(1f),
         )
         ModeButton(
             label = optionsLabel,
             icon = Icons.Outlined.GridView,
-            selected = state.hasOptions && state.answerMode == StudyMode.OPTIONS,
             enabled = state.hasOptions,
+            active = state.answerMode == null,
             onClick = { onEvent(LearnUiEvent.SelectMode(StudyMode.OPTIONS)) },
             modifier = Modifier.weight(1f),
         )
@@ -253,35 +275,21 @@ private fun LearnModeSelector(state: LearnUiState.Content, onEvent: (LearnUiEven
 private fun ModeButton(
     label: String,
     icon: ImageVector,
-    selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    active: Boolean,
     enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val motion = tween<Color>(motionMillis(150))
-    val content by animateColorAsState(
-        targetValue = when {
-            !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-            selected -> scheme.primary
-            else -> scheme.onSurface
-        },
-        animationSpec = motion,
-        label = "mode-content",
-    )
-    val border by animateColorAsState(
-        targetValue = if (selected) scheme.primary else scheme.outline,
-        animationSpec = motion,
-        label = "mode-border",
-    )
+    val content = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f)
     Surface(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && active,
         modifier = modifier.semantics { contentDescription = label },
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
         contentColor = content,
-        border = BorderStroke(width = 1.dp, color = border),
+        border = BorderStroke(width = 1.dp, color = scheme.outline),
     ) {
         Box(
             modifier = Modifier
@@ -434,7 +442,7 @@ private fun VariantButton(
 ) {
     val scheme = MaterialTheme.colorScheme
     val good = MaterialTheme.extraColors.know
-    val motion = tween<Color>(motionMillis(150))
+    val motion = motionTween<Color>(120)
     val container by animateColorAsState(
         targetValue = when (feedback) {
             VariantFeedback.CORRECT -> good.copy(alpha = 0.18f)
@@ -462,20 +470,10 @@ private fun VariantButton(
         animationSpec = motion,
         label = "variant-border",
     )
-    val scale by animateFloatAsState(
-        targetValue = if (feedback == VariantFeedback.NONE) 1f else 1.04f,
-        animationSpec = tween(motionMillis(150)),
-        label = "variant-scale",
-    )
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .semantics { contentDescription = label },
+        modifier = modifier.semantics { contentDescription = label },
         shape = MaterialTheme.shapes.medium,
         color = container,
         contentColor = content,
@@ -500,7 +498,3 @@ private fun VariantButton(
 private val MODE_BUTTON_SIZE = 88.dp
 private val VARIANT_BUTTON_MIN_HEIGHT = 56.dp
 private const val OPTION_COLUMNS = 2
-
-/** How much of the room on screen the card takes, so the control under it always stays on screen. */
-private const val CARD_HEIGHT_FRACTION = 0.62f
-private val MAX_CARD_HEIGHT = 520.dp

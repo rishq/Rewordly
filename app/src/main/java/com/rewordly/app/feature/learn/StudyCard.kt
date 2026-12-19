@@ -1,7 +1,6 @@
 package com.rewordly.app.feature.learn
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.ExampleSentence
 import com.rewordly.app.core.ui.components.PronunciationButton
+import com.rewordly.app.core.ui.motionTween
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.domain.model.Word
@@ -64,7 +64,6 @@ internal fun StudyCard(
     val background = remember(colors) {
         Brush.verticalGradient(listOf(colors.primaryContainer, colors.surfaceContainerLowest))
     }
-    val revealDuration = 250
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -94,8 +93,8 @@ internal fun StudyCard(
                 }
                 AnimatedVisibility(
                     visible = revealed,
-                    enter = fadeIn(tween(revealDuration)) + expandVertically(tween(revealDuration)),
-                    exit = fadeOut(tween(revealDuration)) + shrinkVertically(tween(revealDuration)),
+                    enter = fadeIn(motionTween()) + expandVertically(motionTween(), expandFrom = Alignment.Top),
+                    exit = fadeOut(motionTween()) + shrinkVertically(motionTween(), shrinkTowards = Alignment.Top),
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,

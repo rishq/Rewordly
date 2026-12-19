@@ -53,9 +53,11 @@ class LearnScreenTest {
         pickedVariant: String? = null,
         correctPick: Boolean = false,
         variants: List<String> = items.map { it.word.text },
+        currentMode: () -> StudyMode? = { answerMode },
         currentPosition: () -> Int = { position },
         failed: () -> Boolean = { false },
     ) {
+        val input = mutableStateOf(typed)
         compose.setRewordlyContent {
             val index = currentPosition()
             val progress = if (firstEncounter) {
@@ -69,8 +71,8 @@ class LearnScreenTest {
                     items = items,
                     current = items[index].copy(progress = progress),
                     variants = variants,
-                    answerMode = answerMode,
-                    typed = typed,
+                    answerMode = currentMode(),
+                    typed = input.value,
                     typeMismatch = typeMismatch,
                     pickedVariant = pickedVariant,
                     correctPick = correctPick,
@@ -78,7 +80,10 @@ class LearnScreenTest {
                     isSubmitting = submitting,
                     submitFailed = failed(),
                 ),
-                onEvent = { events += it },
+                onEvent = {
+                    if (it is LearnUiEvent.TypeText) input.value = it.text
+                    events += it
+                },
                 onOpenWord = { openedWordId = it },
             )
         }
@@ -166,17 +171,30 @@ class LearnScreenTest {
     }
 
     @Test
-    fun afterAModeIsChosen_allThreeModeButtonsStayOnScreen() {
-        show(firstEncounter = false, answerMode = StudyMode.SEE)
-        compose.onNodeWithContentDescription(uiString(R.string.learn_mode_see)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(uiString(R.string.learn_mode_type)).assertIsDisplayed()
-        compose.onNodeWithContentDescription(uiString(R.string.learn_mode_options)).assertIsDisplayed()
+    fun selectingAMode_hidesTheWholeRow_andReturningRestoresIt() {
+        val mode = mutableStateOf<StudyMode?>(null)
+        show(firstEncounter = false, currentMode = { mode.value })
+        val see = compose.onNodeWithContentDescription(uiString(R.string.learn_mode_see))
+        val type = compose.onNodeWithContentDescription(uiString(R.string.learn_mode_type))
+        val options = compose.onNodeWithContentDescription(uiString(R.string.learn_mode_options))
+        for (next in StudyMode.entries) {
+            compose.runOnIdle { mode.value = next }
+            see.assertDoesNotExist()
+            type.assertDoesNotExist()
+            options.assertDoesNotExist()
+            compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).assertIsDisplayed()
+            compose.runOnIdle { mode.value = null }
+            see.assertIsDisplayed()
+            type.assertIsDisplayed()
+            options.assertIsDisplayed()
+        }
     }
 
     @Test
     fun typingPanel_acceptsInput_andChecksIt() {
         show(firstEncounter = false, answerMode = StudyMode.TYPE)
         compose.onNodeWithText(uiString(R.string.learn_type_hint)).performTextInput("plan")
+        compose.onNodeWithText("plan").assertIsDisplayed()
         compose.onNodeWithText(uiString(R.string.learn_type_check)).performScrollTo().performClick()
         compose.onNodeWithText(uiString(R.string.learn_type_hint_letter)).performClick()
 

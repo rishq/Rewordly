@@ -1,7 +1,6 @@
 package com.rewordly.app.core.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,7 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.labelRes
-import com.rewordly.app.core.ui.motionMillis
+import com.rewordly.app.core.ui.motionTween
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.core.ui.theme.extraColors
@@ -120,11 +119,10 @@ fun VocabularyCard(
                         )
                     }
                 }
-                val expandDuration = motionMillis(EXPAND_MILLIS)
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = fadeIn(tween(expandDuration)) + expandVertically(tween(expandDuration)),
-                    exit = fadeOut(tween(expandDuration)) + shrinkVertically(tween(expandDuration)),
+                    enter = fadeIn(motionTween()) + expandVertically(motionTween(), expandFrom = Alignment.Top),
+                    exit = fadeOut(motionTween()) + shrinkVertically(motionTween(), shrinkTowards = Alignment.Top),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -229,4 +227,3 @@ fun Pill(text: String, modifier: Modifier = Modifier) {
 }
 
 private const val MAX_EXAMPLES_ON_CARD = 2
-private const val EXPAND_MILLIS = 250

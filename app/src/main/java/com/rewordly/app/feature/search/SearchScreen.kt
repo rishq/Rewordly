@@ -44,6 +44,7 @@ import com.rewordly.app.core.ui.components.LoadingState
 import com.rewordly.app.core.ui.components.PrimaryButton
 import com.rewordly.app.core.ui.components.WordListItem
 import com.rewordly.app.core.ui.filterRes
+import com.rewordly.app.core.ui.listItemMotion
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.domain.model.DifficultyFilter
 import com.rewordly.app.domain.model.StatusFilter
@@ -227,7 +228,7 @@ private fun SearchBody(
                         WordListItem(
                             item = item,
                             onClick = { onOpenWord(item.word.id) },
-                            modifier = Modifier.animateItem(),
+                            modifier = listItemMotion(),
                         )
                     }
                 }

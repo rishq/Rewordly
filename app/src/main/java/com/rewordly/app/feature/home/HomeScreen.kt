@@ -39,6 +39,7 @@ import com.rewordly.app.core.ui.components.SectionHeader
 import com.rewordly.app.core.ui.components.StatTile
 import com.rewordly.app.core.ui.components.TodayPlanCard
 import com.rewordly.app.core.ui.components.WordListItem
+import com.rewordly.app.core.ui.listItemMotion
 import com.rewordly.app.core.ui.messageRes
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.extraColors
@@ -124,7 +125,7 @@ private fun HomeContent(
                 newWordCount = state.plan.newWordCount,
                 easedOff = state.plan.easedOff,
                 onStartLearning = onContinueLearning,
-                modifier = Modifier.animateItem(),
+                modifier = listItemMotion(),
             )
         }
         // Once the daily goal is met the card would just repeat 100% forever, so it goes away until
@@ -137,13 +138,13 @@ private fun HomeContent(
                     fraction = insight.goalFraction,
                     onContinue = onContinueLearning,
                     continueEnabled = overview.newWordsAvailable > 0,
-                    modifier = Modifier.animateItem(),
+                    modifier = listItemMotion(),
                 )
             }
         }
         if (state.showPlacementPrompt) {
             item(key = "placement") {
-                PlacementPromptCard(onOpenPlacement = onOpenPlacement, modifier = Modifier.animateItem())
+                PlacementPromptCard(onOpenPlacement = onOpenPlacement, modifier = listItemMotion())
             }
         }
         item(key = "stats") {

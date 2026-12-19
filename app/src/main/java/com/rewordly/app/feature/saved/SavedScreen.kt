@@ -38,6 +38,7 @@ import com.rewordly.app.core.ui.components.EmptyState
 import com.rewordly.app.core.ui.components.LoadingState
 import com.rewordly.app.core.ui.components.SecondaryButton
 import com.rewordly.app.core.ui.components.WordListItem
+import com.rewordly.app.core.ui.listItemMotion
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.feature.add.AddWordSheet
 
@@ -148,7 +149,7 @@ fun SavedContent(
                     WordListItem(
                         item = item,
                         onClick = { onOpenWord(item.word.id) },
-                        modifier = Modifier.animateItem(),
+                        modifier = listItemMotion(),
                     )
                 }
             }

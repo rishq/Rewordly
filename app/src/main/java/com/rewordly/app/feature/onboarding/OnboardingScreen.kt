@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.PrimaryButton
+import com.rewordly.app.core.ui.motionTween
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.extraColors
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = hi
 
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
+    val pageMotion = motionTween<Float>(220)
     val isLastPage = pagerState.currentPage == pages.lastIndex
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -110,7 +112,9 @@ fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = hi
                     if (isLastPage) {
                         viewModel.complete()
                     } else {
-                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                        scope.launch {
+                            pagerState.animateScrollToPage(pagerState.currentPage + 1, animationSpec = pageMotion)
+                        }
                     }
                 },
                 modifier = Modifier
@@ -173,9 +177,14 @@ private fun PageIndicator(count: Int, current: Int) {
     ) {
         repeat(count) { index ->
             val selected = index == current
-            val width by animateDpAsState(if (selected) Dimens.spaceXl else Dimens.spaceSm, label = "indicatorWidth")
+            val width by animateDpAsState(
+                if (selected) Dimens.spaceLg else Dimens.spaceSm,
+                animationSpec = motionTween(),
+                label = "indicatorWidth",
+            )
             val color by animateColorAsState(
                 if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                animationSpec = motionTween(),
                 label = "indicatorColor",
             )
             Box(

@@ -123,7 +123,11 @@ fun SwipeableCard(
                             }
                         }
                     },
-                    onDragCancel = { scope.launch { offset.snapTo(0f) } },
+                    onDragCancel = {
+                        scope.launch {
+                            if (motionEnabled) offset.animateTo(0f, SNAP_BACK_SPRING) else offset.snapTo(0f)
+                        }
+                    },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         // While the finger is down the card IS the finger: 1:1 tracking, no easing.
@@ -155,7 +159,7 @@ fun SwipeableCard(
         Box(
             modifier = Modifier.graphicsLayer {
                 translationX = offset.value
-                rotationZ = (offset.value / ROTATION_DIVISOR).coerceIn(-MAX_ROTATION, MAX_ROTATION)
+                rotationZ = if (motionEnabled) (offset.value / threshold).coerceIn(-1f, 1f) * MAX_ROTATION else 0f
             },
         ) {
             content()
@@ -203,8 +207,7 @@ private val SWIPE_VELOCITY_THRESHOLD = 400.dp
 private val FLING_SPRING = spring<Float>(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 1f)
 
 /** A failed gesture is corrected quickly, with no visible overshoot. */
-private val SNAP_BACK_SPRING = spring<Float>(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = 1f)
+private val SNAP_BACK_SPRING = spring<Float>(dampingRatio = 1f, stiffness = 700f, visibilityThreshold = 1f)
 
-private const val ROTATION_DIVISOR = 60f
-private const val MAX_ROTATION = 12f
-private const val BADGE_ROTATION = 8f
+private const val MAX_ROTATION = 2f
+private const val BADGE_ROTATION = 2f

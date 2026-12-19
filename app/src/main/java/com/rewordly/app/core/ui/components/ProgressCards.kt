@@ -1,7 +1,6 @@
 package com.rewordly.app.core.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.rewordly.app.R
+import com.rewordly.app.core.ui.motionTween
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.core.ui.theme.extraColors
@@ -50,7 +50,7 @@ fun ProgressCard(
 ) {
     val animated by animateFloatAsState(
         targetValue = fraction,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = motionTween(240),
         label = "progress",
     )
     val progressText = stringResource(R.string.home_progress_value, learnedToday, dailyGoal)
