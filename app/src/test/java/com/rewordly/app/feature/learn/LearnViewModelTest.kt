@@ -333,8 +333,34 @@ class LearnViewModelTest {
 
     // ---- typed answers, letter hints and variants ----
 
-    /** The card is Russian-first now, so everything the user produces or picks is the English word. */
-    private fun LearnViewModel.correctAnswer(): String = content().current.word.text
+    private fun LearnViewModel.correctAnswer(): String = with(content()) {
+        if (isFirstEncounter) current.word.translation.text else current.word.text
+    }
+
+    @Test
+    fun englishPrompt_onlyOffersTranslations_andRejectsCopyingThePrompt() = runTest {
+        val vm = viewModel()
+        val state = vm.content()
+        assertTrue(state.isFirstEncounter)
+        assertEquals(state.items.map { it.word.translation.text }.toSet(), state.variants.toSet())
+        vm.onEvent(LearnUiEvent.TypeText(state.current.word.text))
+        vm.onEvent(LearnUiEvent.TypeCheck)
+        assertTrue(vm.content().typeMismatch)
+        assertEquals(state.current.word.translation.text, vm.content().expectedAnswer)
+    }
+
+    @Test
+    fun russianPrompt_onlyOffersEnglishWords_andAcceptsTheEnglishPick() = runTest {
+        wordsAlreadyInProgress()
+        val vm = viewModel()
+        val state = vm.content()
+        assertFalse(state.isFirstEncounter)
+        assertEquals(state.items.map { it.word.text }.toSet(), state.variants.toSet())
+        vm.onEvent(LearnUiEvent.PickVariant(state.current.word.text))
+        assertTrue(vm.content().correctPick)
+        advanceUntilIdle()
+        assertEquals(1, vm.content().index)
+    }
 
     @Test
     fun typingTheCorrectWord_answersTheCard() = runTest {
@@ -462,6 +488,20 @@ class LearnViewModelTest {
         assertEquals(wrong, vm.content().pickedVariant)
         assertEquals(0, vm.content().index)
         assertTrue(reviews.submissions.isEmpty())
+    }
+
+    @Test
+    fun reopeningOptions_afterAMistake_clearsThePreviousPick() = runTest {
+        val vm = viewModel()
+        val options = LearnUiEvent.SelectMode(StudyMode.OPTIONS)
+        vm.onEvent(options)
+        vm.onEvent(LearnUiEvent.PickVariant(vm.content().variants.first { it != vm.correctAnswer() }))
+        assertEquals(LearnPanel.VERDICT, vm.content().panel)
+        vm.onEvent(LearnUiEvent.SelectMode(StudyMode.SEE))
+        assertEquals(LearnPanel.NONE, vm.content().panel)
+        vm.onEvent(options)
+        assertEquals(LearnPanel.OPTIONS, vm.content().panel)
+        assertEquals(null, vm.content().pickedVariant)
     }
 
     @Test

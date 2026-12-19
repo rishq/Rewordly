@@ -65,6 +65,7 @@
     <string name="learn_example">Example</string>
     <string name="learn_definition">Definition</string>
     <string name="learn_pronunciation">Pronunciation</string>
+    <string name="learn_translation_hint">Type the Russian translation</string>
     <string name="learn_type_hint">Type the word in English</string>
     <string name="learn_type_check">Check</string>
     <string name="learn_type_hint_letter">Letter</string>

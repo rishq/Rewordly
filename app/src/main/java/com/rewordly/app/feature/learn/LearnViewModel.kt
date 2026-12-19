@@ -65,6 +65,7 @@ sealed interface LearnUiState {
          * ("did you remember it?"), so the two answers need different wording.
          */
         val isFirstEncounter: Boolean get() = current.progress.isUntouched
+        val expectedAnswer: String get() = current.answerFor(isFirstEncounter)
 
         /**
          * What sits under the card. Only one thing at a time: the panel of the chosen mode, or the right
@@ -81,14 +82,12 @@ sealed interface LearnUiState {
     }
 }
 
-/** The one thing that sits under the card. */
+private fun WordWithProgress.answerFor(englishFirst: Boolean): String =
+    (if (englishFirst) word.translation.text else word.text).trim()
+
 enum class LearnPanel { NONE, TYPE, OPTIONS, VERDICT }
 
-/**
- * How the user verifies the card. A word in progress shows the Russian translation, so the answer to
- * produce or check is the English word: See shows it, Type asks for it (with a letter hint), Options
- * offers choices when the batch contains at least one distinct alternative.
- */
+/** Each mode checks or reveals the hidden side of the card. */
 enum class StudyMode { TYPE, SEE, OPTIONS }
 
 sealed interface LearnUiEvent {
@@ -104,13 +103,13 @@ sealed interface LearnUiEvent {
     /** Checks the typed answer against the word: a match answers the card as remembered. */
     data object TypeCheck : LearnUiEvent
 
-    /** Reveals the next letter of the English word; the first letter when the field is empty. */
+    /** Reveals the next letter of the answer; the first letter when the field is empty. */
     data object TypeHint : LearnUiEvent
 
     /** One of the offered options was picked. */
     data class PickVariant(val text: String) : LearnUiEvent
 
-    /** Shows the English word, pronunciation and examples before answering. */
+    /** Shows the hidden answer before answering. */
     data object Reveal : LearnUiEvent
 
     data object ToggleSaved : LearnUiEvent
@@ -236,7 +235,8 @@ class LearnViewModel @Inject constructor(
             is LearnUiEvent.Answer -> answer(event.remembered)
             is LearnUiEvent.SelectMode -> {
                 if (event.mode == StudyMode.OPTIONS && !state.hasOptions) return
-                val current = flags.value
+                if (flags.value.correctPick) return
+                val current = flags.value.copy(pickedVariant = null, typeMismatch = false)
                 // All three modes stay available on every card, including a word the user meets for the
                 // first time: the user decides how to study it rather than being limited to a reveal.
                 flags.value = when {
@@ -244,8 +244,8 @@ class LearnViewModel @Inject constructor(
                     event.mode == StudyMode.SEE && current.answerMode == StudyMode.SEE ->
                         current.copy(answerMode = null)
                     event.mode == StudyMode.SEE -> current.copy(answerMode = StudyMode.SEE, revealed = true)
-                    event.mode == current.answerMode -> current.copy(answerMode = null, typeMismatch = false)
-                    else -> current.copy(answerMode = event.mode, typeMismatch = false)
+                    event.mode == current.answerMode -> current.copy(answerMode = null)
+                    else -> current.copy(answerMode = event.mode)
                 }
             }
             is LearnUiEvent.TypeText -> flags.value = flags.value.copy(typed = event.text, typeMismatch = false)
@@ -286,7 +286,7 @@ class LearnViewModel @Inject constructor(
         }
     }
 
-    /** Typing the English word right is the same as answering "remembered" by hand. */
+    /** Typing the correct answer is the same as answering "remembered" by hand. */
     private fun typeCheck() {
         if (isCorrectAnswer(flags.value.typed)) {
             answer(remembered = true)
@@ -298,7 +298,7 @@ class LearnViewModel @Inject constructor(
     private fun isCorrectAnswer(text: String): Boolean {
         val guess = normalizeAnswer(text)
         if (guess.isEmpty()) return false
-        val word = (uiState.value as? LearnUiState.Content)?.current?.word?.text.orEmpty()
+        val word = (uiState.value as? LearnUiState.Content)?.expectedAnswer.orEmpty()
         return normalizeAnswer(word) == guess
     }
 
@@ -309,7 +309,7 @@ class LearnViewModel @Inject constructor(
     private fun normalizeAnswer(value: String): String = value.trim().lowercase().replace(WHITESPACE_REGEX, " ")
 
     /**
-     * The hint always builds the English word itself, because that is what the user must recall.
+     * The hint always builds the hidden answer, because that is what the user must recall.
      *
      * The button never dead-ends: text that already is the beginning of the word grows by one letter,
      * text whose letters are in the word but in the wrong places gets the missing letter back where it
@@ -318,7 +318,7 @@ class LearnViewModel @Inject constructor(
      */
     private fun hintNextLetter() {
         val state = uiState.value as? LearnUiState.Content ?: return
-        val target = state.current.word.text
+        val target = state.expectedAnswer
         val typed = flags.value.typed
         val next = when {
             typed.isEmpty() -> target.take(1)
@@ -345,13 +345,16 @@ class LearnViewModel @Inject constructor(
     }
 
     /**
-     * Four English word options for the card, stable for a given card: three distractors from the same
+     * Up to four options for the card, stable for a given card: three distractors from the same
      * batch plus the real word, shuffled with a seed derived from the word id.
      */
     private fun variantsFor(current: WordWithProgress, pool: List<WordWithProgress>, position: Int): List<String> {
-        val correct = current.word.text.trim()
+        // The prompt determines the language of every option, even in a mixed batch.
+        val englishFirst = current.progress.isUntouched
+        val correct = current.answerFor(englishFirst)
+        if (correct.isBlank()) return emptyList()
         val wrong = pool.asSequence()
-            .map { it.word.text.trim() }
+            .map { it.answerFor(englishFirst) }
             .filter { it.isNotEmpty() && normalizeAnswer(it) != normalizeAnswer(correct) }
             .distinctBy(::normalizeAnswer)
             .toList()

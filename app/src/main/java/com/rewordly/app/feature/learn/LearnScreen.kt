@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -295,7 +294,7 @@ private fun ModeButton(
     }
 }
 
-/** Typing the English word, with a per-letter hint and an explicit check. */
+/** Typing the hidden answer, with a per-letter hint and an explicit check. */
 @Composable
 private fun LearnTypingPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -309,7 +308,10 @@ private fun LearnTypingPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent
             value = state.typed,
             onValueChange = { onEvent(LearnUiEvent.TypeText(it)) },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.learn_type_hint)) },
+            placeholder = {
+                val hint = if (state.isFirstEncounter) R.string.learn_translation_hint else R.string.learn_type_hint
+                Text(stringResource(hint))
+            },
             singleLine = true,
             shape = MaterialTheme.shapes.large,
             isError = state.typeMismatch,
@@ -343,7 +345,7 @@ private fun LearnTypingPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent
     }
 }
 
-/** Picking the English word from a short list of options, laid out as an even two-column grid. */
+/** Picking the answer from a short list of options, laid out as an even two-column grid. */
 @Composable
 private fun LearnOptionsPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit) {
     Column(
@@ -411,7 +413,7 @@ private fun LearnVerdictPanel(state: LearnUiState.Content) {
             color = colors.onSurfaceVariant,
         )
         Text(
-            text = state.current.word.text,
+            text = state.expectedAnswer,
             style = RewordlyTextStyles.cardTranslation,
             color = colors.onSurface,
             textAlign = TextAlign.Center,
@@ -489,8 +491,6 @@ private fun VariantButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }

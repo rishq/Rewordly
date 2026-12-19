@@ -74,6 +74,7 @@
     <string name="learn_example">Пример</string>
     <string name="learn_definition">Значение</string>
     <string name="learn_pronunciation">Произношение</string>
+    <string name="learn_translation_hint">Введите перевод по-русски</string>
     <string name="learn_type_hint">Введите слово по-английски</string>
     <string name="learn_type_check">Проверить</string>
     <string name="learn_type_hint_letter">Буква</string>

@@ -191,6 +191,27 @@ class LearnScreenTest {
     }
 
     @Test
+    fun englishPrompt_reportsThePickedTranslation() {
+        val translations = items.map { it.word.translation.text }
+        show(answerMode = StudyMode.OPTIONS, variants = translations)
+        compose.onNodeWithText(translations.first()).performScrollTo().performClick()
+        assertEquals(listOf<LearnUiEvent>(LearnUiEvent.PickVariant(translations.first())), events)
+    }
+
+    @Test
+    fun newWord_wrongAnswerShowsTheRussianTranslation() {
+        show(answerMode = StudyMode.OPTIONS, typeMismatch = true)
+        compose.onNodeWithText(items[0].word.translation.text, useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun newWord_typingAsksForRussian() {
+        show(answerMode = StudyMode.TYPE)
+        compose.onNodeWithText(uiString(R.string.learn_translation_hint)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun optionsPanel_offersVariants_andReportsThePick() {
         val expectedVariant = items[1].word.text
         show(firstEncounter = false, answerMode = StudyMode.OPTIONS)
