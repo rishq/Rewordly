@@ -58,7 +58,8 @@ class FakeVocabularyRepository(words: List<WordWithProgress>) : VocabularyReposi
     override suspend fun studyBatch(language: LearningLanguage, size: Int): List<String> {
         vocabularyGate?.await()
         return com.rewordly.app.domain.usecase.StudyQueueBuilder.build(
-            items.value.filter { it.word.language == language }, size,
+            items.value.filter { it.word.language == language },
+            size,
         ).map { it.word.id }
     }
 

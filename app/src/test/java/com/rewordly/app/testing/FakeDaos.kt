@@ -59,9 +59,14 @@ class FakeWordDao(words: List<Word> = emptyList()) : WordDao {
     override suspend fun studyCandidates(language: String) = entities.value.filter { it.language == language }
         .mapNotNull { word ->
             val row = progress.value.find { it.wordId == word.id }
-            if (row?.status == "LEARNED") null else com.rewordly.app.core.database.dao.StudyCandidate(
-                word.id, row == null || (row.status == "NEW" && row.correctAnswers + row.incorrectAnswers == 0),
-            )
+            if (row?.status == "LEARNED") {
+                null
+            } else {
+                com.rewordly.app.core.database.dao.StudyCandidate(
+                    word.id,
+                    row == null || (row.status == "NEW" && row.correctAnswers + row.incorrectAnswers == 0),
+                )
+            }
         }
 
     override fun observeAll(language: String): Flow<List<PopulatedWord>> =

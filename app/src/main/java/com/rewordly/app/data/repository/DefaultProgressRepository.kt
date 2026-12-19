@@ -11,8 +11,8 @@ import com.rewordly.app.data.local.toStorageKey
 import com.rewordly.app.domain.model.DailyActivity
 import com.rewordly.app.domain.model.DailyProgress
 import com.rewordly.app.domain.model.ProgressOverview
-import com.rewordly.app.domain.model.ReviewHistory
 import com.rewordly.app.domain.model.ReviewDay
+import com.rewordly.app.domain.model.ReviewHistory
 import com.rewordly.app.domain.model.ReviewStatistics
 import com.rewordly.app.domain.repository.ProgressRepository
 import com.rewordly.app.domain.repository.SettingsRepository
@@ -27,13 +27,13 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 
@@ -76,8 +76,7 @@ class DefaultProgressRepository @Inject constructor(
     private val overview = calendar.flatMapLatest { (today, _) -> buildOverview(today) }
         .shareIn(scope, sharing, replay = 1)
 
-    override fun observeOverview(): Flow<ProgressOverview> =
-        overview.filter { it.today.date == timeProvider.today() }
+    override fun observeOverview(): Flow<ProgressOverview> = overview.filter { it.today.date == timeProvider.today() }
 
     private fun buildOverview(today: LocalDate): Flow<ProgressOverview> {
         val goalAndTotal = settingsRepository.settings

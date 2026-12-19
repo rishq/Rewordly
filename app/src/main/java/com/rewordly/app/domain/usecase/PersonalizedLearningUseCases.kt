@@ -1,10 +1,10 @@
 package com.rewordly.app.domain.usecase
 
 import com.rewordly.app.core.common.TimeProvider
-import com.rewordly.app.domain.model.WordWithProgress
 import com.rewordly.app.domain.model.DailyLearningPlan
 import com.rewordly.app.domain.model.LearningInsight
 import com.rewordly.app.domain.model.LearningLanguage
+import com.rewordly.app.domain.model.WordWithProgress
 import com.rewordly.app.domain.model.toLearningProfile
 import com.rewordly.app.domain.repository.ProgressRepository
 import com.rewordly.app.domain.repository.SettingsRepository
@@ -30,7 +30,8 @@ class BuildDailyLearningPlanUseCase @Inject constructor(
     private val engine: RecommendationEngine,
     private val timeProvider: TimeProvider,
 ) {
-    operator fun invoke(language: LearningLanguage): Flow<DailyLearningPlan> = fromWords(vocabularyRepository.observeWords(language))
+    operator fun invoke(language: LearningLanguage): Flow<DailyLearningPlan> =
+        fromWords(vocabularyRepository.observeWords(language))
 
     fun fromWords(wordsFlow: Flow<List<WordWithProgress>>): Flow<DailyLearningPlan> = combine(
         wordsFlow,
@@ -56,7 +57,8 @@ class ObserveLearningInsightUseCase @Inject constructor(
     private val vocabularyRepository: VocabularyRepository,
     private val progressRepository: ProgressRepository,
 ) {
-    operator fun invoke(language: LearningLanguage): Flow<LearningInsight> = fromWords(vocabularyRepository.observeWords(language))
+    operator fun invoke(language: LearningLanguage): Flow<LearningInsight> =
+        fromWords(vocabularyRepository.observeWords(language))
 
     fun fromWords(wordsFlow: Flow<List<WordWithProgress>>): Flow<LearningInsight> = combine(
         wordsFlow,

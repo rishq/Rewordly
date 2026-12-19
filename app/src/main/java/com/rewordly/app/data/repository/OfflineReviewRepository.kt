@@ -59,7 +59,8 @@ class OfflineReviewRepository @Inject constructor(
                 quality = LEARN_QUALITY,
                 reviewedAt = at,
                 durationMs = null,
-                intervalBefore = 0, // Filled from the row inside the DAO transaction.
+                // Filled from the row inside the DAO transaction.
+                intervalBefore = 0,
                 intervalAfter = state.intervalDays,
             )
             // A repeated mark inside one session keeps the log single but still restores the schedule.
