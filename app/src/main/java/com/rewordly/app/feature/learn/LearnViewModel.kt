@@ -185,7 +185,7 @@ class LearnViewModel @Inject constructor(
     }
 
     /**
-     * The queue is a batch of [settings.dailyGoal] cards; finishing one chains straight into the
+     * The queue is a batch of [settings.sessionLength] cards; finishing one chains straight into the
      * next batch, so the loop runs with no end screen until the vocabulary itself runs out.
      */
     val uiState: StateFlow<LearnUiState> = combine(session, words, flags) { current, wordSet, cardFlags ->
@@ -432,7 +432,7 @@ class LearnViewModel @Inject constructor(
 
     private suspend fun buildSession(): LearningSession {
         val settings = settingsRepository.settings.first()
-        return startLearningSession(settings.learningLanguage, settings.dailyGoal)
+        return startLearningSession(settings.learningLanguage, settings.sessionLength)
     }
 
     private suspend fun startNewSession() {

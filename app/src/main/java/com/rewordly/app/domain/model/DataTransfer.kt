@@ -164,7 +164,7 @@ data class BackupLimits(
     val maxFieldLength: Int = DEFAULT_MAX_FIELD_LENGTH,
 ) {
     companion object {
-        /** Twenty-five times what a single vocabulary import accepts, which no realistic vocabulary reaches. */
+        /** Independent row cap for a full database restore. */
         const val DEFAULT_MAX_WORDS = 50_000
 
         /** Ten times the import cap: room for a long definition, not enough to bloat a row. */

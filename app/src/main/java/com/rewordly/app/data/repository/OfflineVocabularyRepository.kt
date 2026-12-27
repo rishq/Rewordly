@@ -3,6 +3,7 @@ package com.rewordly.app.data.repository
 import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.IdProvider
 import com.rewordly.app.core.common.TimeProvider
+import com.rewordly.app.core.database.dao.StudyCandidate
 import com.rewordly.app.core.database.dao.WordDao
 import com.rewordly.app.core.database.dao.WordProgressDao
 import com.rewordly.app.core.database.entity.WordEntity
@@ -25,12 +26,14 @@ import com.rewordly.app.domain.repository.SeedPackTracker
 import com.rewordly.app.domain.repository.VocabularyRepository
 import com.rewordly.app.domain.service.ImportLimits
 import com.rewordly.app.domain.service.VocabularyImportParser
+import com.rewordly.app.domain.usecase.ReviewQueueBuilder
 import com.rewordly.app.domain.usecase.StudyQueueBuilder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -135,11 +138,26 @@ class OfflineVocabularyRepository @Inject constructor(
 
     override suspend fun studyBatch(language: LearningLanguage, size: Int): List<String> =
         withContext(Dispatchers.Default) {
-            val candidates = wordDao.studyCandidates(language.tag)
-            StudyQueueBuilder.pick(candidates, size) { it.fresh }.map { it.id }
+            val (due, other) = splitQueue(wordDao.studyCandidates(language.tag).first())
+            val priority = due.sortedBy { it.nextReviewAt }.take(size.coerceAtLeast(0))
+            (priority + StudyQueueBuilder.pick(other, size - priority.size) { it.fresh }).map { it.id }
         }
 
-    override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> = wordDao.observeStudyIds(language.tag)
+    private fun splitQueue(rows: List<StudyCandidate>): Pair<List<StudyCandidate>, List<StudyCandidate>> {
+        val tomorrow = timeProvider.startOfTomorrowMillis()
+        val limit = timeProvider.nowMillis() + ReviewQueueBuilder.MAX_VALID_FUTURE_MILLIS
+        val (due, rest) = rows.partition {
+            it.status != null && it.status != "NEW" &&
+                (it.nextReviewAt == null || it.nextReviewAt < tomorrow || it.nextReviewAt > limit)
+        }
+        return due to rest.filter { it.status != "LEARNED" }
+    }
+
+    override fun observeStudyIds(language: LearningLanguage): Flow<List<String>> =
+        wordDao.studyCandidates(language.tag).map { rows ->
+            val (due, other) = splitQueue(rows)
+            (due + other).map { it.id }
+        }.flowOn(Dispatchers.Default)
 
     override fun observeWordsByIds(ids: List<String>): Flow<List<WordWithProgress>> = if (ids.isEmpty()) {
         flowOf(emptyList())

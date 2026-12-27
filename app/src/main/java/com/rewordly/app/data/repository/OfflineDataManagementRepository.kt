@@ -246,7 +246,7 @@ class OfflineDataManagementRepository @Inject constructor(
     }
 
     /**
-     * Adds what is missing and refreshes what matches by id. A backup word whose text is already
+     * Adds what is missing and preserves local content for matching ids. A backup word whose text is already
      * present under a different id is left out entirely: importing it would create the duplicate the
      * merge is supposed to avoid, and its progress would have nowhere to attach.
      */
@@ -264,31 +264,21 @@ class OfflineDataManagementRepository @Inject constructor(
         val existingByText = existingIdsByKey(words.map { it.text })
 
         val newWords = mutableListOf<WordEntity>()
-        val updatedWords = mutableListOf<WordEntity>()
-        val insertedIds = mutableSetOf<String>()
-        val updatedIds = mutableSetOf<String>()
+        val keptIds = mutableSetOf<String>()
         words.forEach { word ->
-            val current = existingById[word.id]
-            when {
-                current != null -> {
-                    // The backup carries no audio reference, so the local one is kept.
-                    updatedWords += word.copy(audioUrl = current.audioUrl)
-                    updatedIds += word.id
-                }
-                existingByText.containsKey(WordKeys.normalize(word.text)) -> Unit
-                else -> {
-                    newWords += word
-                    insertedIds += word.id
-                }
+            if (word.id in existingById) {
+                keptIds += word.id
+            } else if (WordKeys.normalize(word.text) !in existingByText) {
+                newWords += word
+                keptIds += word.id
             }
         }
-
-        val keptIds = insertedIds + updatedIds
+        val insertedIds = newWords.mapTo(hashSetOf()) { it.id }
         return dao.restoreMerge(
             newWords = newWords,
             newExamples = examples.filter { it.wordId in insertedIds },
-            updatedWords = updatedWords,
-            updatedExamples = examples.filter { it.wordId in updatedIds },
+            updatedWords = emptyList(),
+            updatedExamples = emptyList(),
             progress = progress.filter { it.wordId in keptIds },
             reviewLogs = reviewLogs.filter { it.wordId in keptIds },
             activity = activity,

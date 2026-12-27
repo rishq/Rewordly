@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 
 /**
  * The provider and model can be restored on another device. The encrypted key stays on this one.
@@ -38,7 +39,11 @@ class AiPreferencesDataSource @Inject constructor(
         AiSettings(
             provider = AiProvider.fromName(prefs[Keys.PROVIDER]),
             model = prefs[Keys.MODEL].orEmpty(),
-            apiKey = local[encryptedApiKey]?.let(cipher::decrypt).orEmpty(),
+            apiKey = if (local[keyOwner] != null && local[keyOwner] == prefs[Keys.PROVIDER]) {
+                local[encryptedApiKey]?.let(cipher::decrypt).orEmpty()
+            } else {
+                ""
+            },
         )
     }.distinctUntilChanged()
 
@@ -58,9 +63,18 @@ class AiPreferencesDataSource @Inject constructor(
     }
 
     /** Trims surrounding whitespace, which a pasted key usually picks up, and encrypts the rest. */
-    suspend fun setApiKey(apiKey: String?) = device.edit { prefs ->
+    suspend fun setApiKey(apiKey: String?) {
+        val owner = settings.first().provider
         val trimmed = apiKey?.trim().orEmpty()
-        if (trimmed.isEmpty()) prefs.remove(encryptedApiKey) else prefs[encryptedApiKey] = cipher.encrypt(trimmed)
+        device.edit { prefs ->
+            if (trimmed.isEmpty() || owner == null) {
+                prefs.remove(encryptedApiKey)
+                prefs.remove(keyOwner)
+            } else {
+                prefs[encryptedApiKey] = cipher.encrypt(trimmed)
+                prefs[keyOwner] = owner.name
+            }
+        }
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) = dataStore.edit(block)

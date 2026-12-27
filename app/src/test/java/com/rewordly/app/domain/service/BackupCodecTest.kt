@@ -175,9 +175,9 @@ class BackupCodecTest {
     }
 
     @Test
-    fun theDefaultAllowance_doesNotInheritTheCsvImportCeiling() {
-        // Reusing ImportLimits here would refuse a legitimate backup from a user with a big vocabulary.
-        assertTrue(BackupLimits.DEFAULT_MAX_WORDS > ImportLimits.DEFAULT_MAX_ENTRIES * 10)
+    fun backupCoversTheFullVocabularyImportAndAllowsLongerFields() {
+        assertTrue(BackupLimits.DEFAULT_MAX_WORDS == 50_000)
+        assertTrue(BackupLimits.DEFAULT_MAX_WORDS >= ImportLimits.DEFAULT_MAX_ENTRIES)
         assertTrue(BackupLimits.DEFAULT_MAX_FIELD_LENGTH > ImportLimits.DEFAULT_MAX_FIELD_LENGTH)
     }
 

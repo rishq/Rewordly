@@ -31,6 +31,12 @@ class VocabularyImportParserTest {
     // ------------------------------------------------------------------- CSV
 
     @Test
+    fun acceptsMoreThanTwoThousandRows() {
+        val parsed = parseCsv("word,translation\n" + (1..2001).joinToString("\n") { "word$it,value" })
+        assertEquals(2001, parsed.entries.size)
+    }
+
+    @Test
     fun csv_mapsEveryDocumentedColumn() {
         val content = """
             word,translation,part_of_speech,definition,definition_translation,example,example_translation,topic,difficulty

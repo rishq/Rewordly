@@ -40,6 +40,33 @@ class OfflineVocabularyRepositoryTest {
     )
 
     @Test
+    fun learnedWordReturnsOnlyWhenDue() = runTest {
+        val stale = staleWaterRow(source = WordSource.BUNDLED.name)
+        wordDao.entities.value = listOf(stale)
+        wordDao.progress.value = listOf(
+            WordProgressEntity(
+                wordId = stale.id,
+                status = WordStatus.LEARNED.name,
+                isSaved = true,
+                views = 0,
+                correctAnswers = 0,
+                incorrectAnswers = 0,
+                repetitionCount = 3,
+                intervalDays = 6,
+                lastViewedAt = 0L,
+                lastReviewedAt = 0L,
+                nextReviewAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+
+        assertEquals(listOf(stale.id), repository.studyBatch(LearningLanguage.ENGLISH, 1))
+        val future = wordDao.progress.value.single().copy(nextReviewAt = time.startOfTomorrowMillis())
+        wordDao.progress.value = listOf(future)
+        assertTrue(repository.studyBatch(LearningLanguage.ENGLISH, 1).isEmpty())
+    }
+
+    @Test
     fun ensureSeeded_isIdempotent() = runTest {
         repository.ensureSeeded()
         val afterFirst = wordDao.count()

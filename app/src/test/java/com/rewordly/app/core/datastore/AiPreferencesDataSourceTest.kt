@@ -36,7 +36,7 @@ class AiPreferencesDataSourceTest {
         assertEquals(setOf(provider), store.data.first().asMap().keys)
         migration.cleanUp()
         assertFalse(migration.shouldMigrate(store.data.first()))
-        assertEquals(API_KEY, source.settings.first().apiKey)
+        assertEquals("", source.settings.first().apiKey)
         val restored = AiPreferencesDataSource(store, InMemoryPreferencesDataStore(), cipher).settings.first()
         assertEquals(AiProvider.OPENAI, restored.provider)
         assertEquals("", restored.apiKey)
@@ -49,26 +49,30 @@ class AiPreferencesDataSourceTest {
 
     @Test
     fun theKeyIsNeverWrittenInTheClear() = runTest {
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey(API_KEY)
-        assertTrue(store.data.first().asMap().isEmpty())
+        assertFalse(store.data.first().asMap().values.contains(API_KEY))
         assertFalse("the raw key reached preferences", storedValues().contains(API_KEY))
         assertTrue("nothing was encrypted", storedValues().any { it.startsWith("enc:") })
     }
 
     @Test
     fun theKeyRoundTripsThroughTheCipher() = runTest {
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey(API_KEY)
         assertEquals(API_KEY, source.settings.first().apiKey)
     }
 
     @Test
     fun aPastedKeyLosesItsSurroundingWhitespace() = runTest {
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey("  $API_KEY\n")
         assertEquals(API_KEY, source.settings.first().apiKey)
     }
 
     @Test
     fun clearingTheKey_removesEveryTraceOfIt() = runTest {
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey(API_KEY)
         source.setApiKey(null)
         assertEquals("", source.settings.first().apiKey)
@@ -77,7 +81,9 @@ class AiPreferencesDataSourceTest {
 
     @Test
     fun aBlankKey_isTreatedAsNoKeyAtAll() = runTest {
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey(API_KEY)
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey("   ")
         assertEquals("", source.settings.first().apiKey)
     }
@@ -102,9 +108,12 @@ class AiPreferencesDataSourceTest {
     }
 
     @Test
-    fun theKeySurvivesAProviderChange() = runTest {
+    fun differentProviderCannotUseThePreviousKey() = runTest {
+        source.setProvider(AiProvider.OPENAI)
         source.setApiKey(API_KEY)
         source.setProvider(AiProvider.GOOGLE)
+        assertFalse(source.settings.first().isReady)
+        source.setProvider(AiProvider.OPENAI)
         assertEquals(API_KEY, source.settings.first().apiKey)
     }
 
@@ -115,7 +124,7 @@ class AiPreferencesDataSourceTest {
         source.setProvider(null)
         val settings = source.settings.first()
         assertEquals(null, settings.provider)
-        assertEquals(API_KEY, settings.apiKey)
+        assertEquals("", settings.apiKey)
         assertFalse(settings.isReady)
     }
 

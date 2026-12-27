@@ -39,7 +39,7 @@ class LearnViewModelTest {
     private val day = 24L * 60 * 60 * 1000
     private val words = MockVocabulary.words.take(4).map { WordWithProgress(it, WordProgress(it.id)) }
     private val repository = FakeVocabularyRepository(words)
-    private val settings = FakeSettingsRepository(UserSettings(dailyGoal = 3))
+    private val settings = FakeSettingsRepository(UserSettings(dailyGoal = 5, sessionLength = 3))
     private val reviews = FakeReviewRepository(repository)
     private val service = SpacedRepetitionService()
     private val time = TestTimeProvider()

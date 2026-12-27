@@ -254,7 +254,7 @@ class OfflineDataManagementRepositoryTest {
         dao.seedProgress(listOf(progress("w1", repetitionCount = 7)))
         val backup = backupJson(
             """
-            {"id": "w1", "text": "apple", "translation": "обновлённое"},
+            {"id": "w1", "text": "apple", "translation": "updated"},
             {"id": "w2", "text": "pear", "translation": "груша"}
             """.trimIndent(),
         )
@@ -263,9 +263,9 @@ class OfflineDataManagementRepositoryTest {
 
         val restored = (summary as RestoreOutcome.Restored).summary
         assertEquals(1, restored.wordsAdded)
-        assertEquals(1, restored.wordsUpdated)
+        assertEquals(0, restored.wordsUpdated)
         assertEquals(setOf("apple", "pear"), dao.words.value.map { it.text }.toSet())
-        assertEquals("обновлённое", dao.word("w1")?.translation)
+        assertEquals("старое", dao.word("w1")?.translation)
         assertEquals(7, dao.progressOf("w1")?.repetitionCount)
     }
 

@@ -20,7 +20,7 @@ data class ImportLimits(
     val maxFieldLength: Int = DEFAULT_MAX_FIELD_LENGTH,
 ) {
     companion object {
-        const val DEFAULT_MAX_ENTRIES = 2_000
+        const val DEFAULT_MAX_ENTRIES = 50_000
         const val DEFAULT_MAX_FIELD_LENGTH = 500
     }
 }

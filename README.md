@@ -39,9 +39,15 @@ Native Android app for learning English vocabulary through contextual cards (STE
 - A word the user has never met is triaged (`Я знаю это слово` / `Учить это слово`); afterwards it is
   reviewed (`Я вспомнил` / `Я не вспомнил`). Answering is allowed before the translation is revealed.
 - A word has to be recalled `LearningRules.GRADUATION_REPETITIONS` (5) times in a row before it becomes
-  `LEARNED` and leaves the study session for good; one miss resets the streak and brings it back.
-- **Review** (`Повторение`) — the spaced-repetition queue for words already in the rotation, driven by the
-  same swipe card.
+  `LEARNED` and leaves regular practice. A missed review brings it back.
+- Each new batch uses the configured session length. Scheduled reviews due by the end of today
+  come first, including learned words. New and in-progress cards fill the remaining slots.
+
+## Data transfers
+
+CSV and JSON vocabulary imports accept up to 50,000 entries and 8 MiB per file. Split larger
+files before importing. Use a full backup for progress and history. Merging preserves existing
+word content and examples, even when an older copy contains the same ID.
 
 ## Roadmap
 
@@ -92,6 +98,7 @@ shows the provider's own wording.
 - Stored **encrypted** with AES/GCM under a key held by the Android Keystore
   (`core/security/KeystoreSecretCipher.kt`). Only the ciphertext reaches DataStore.
 - Kept in its own DataStore source (`AiPreferencesDataSource`), so the rest of the app never reads it.
+- A saved key is available only for its original provider. Re-enter keys saved before provider binding.
 - Never logged, never sent anywhere except to the provider it belongs to, and excluded from backups.
 - Removing the key in Settings deletes the ciphertext; switching provider keeps the key but drops the model
   override, so a stale model name cannot leak across providers.

@@ -51,23 +51,17 @@ class FakeWordDao(words: List<Word> = emptyList()) : WordDao {
     override fun observeCount(language: String): Flow<Int> =
         entities.map { list -> list.count { it.language == language } }
 
-    override fun observeStudyIds(language: String): Flow<List<String>> = combine(entities, progress) { words, states ->
-        val learned = states.filter { it.status == WordStatus.LEARNED.name }.map { it.wordId }.toSet()
-        words.filter { it.language == language && it.id !in learned }.map { it.id }
-    }
-
-    override suspend fun studyCandidates(language: String) = entities.value.filter { it.language == language }
-        .mapNotNull { word ->
-            val row = progress.value.find { it.wordId == word.id }
-            if (row?.status == "LEARNED") {
-                null
-            } else {
-                com.rewordly.app.core.database.dao.StudyCandidate(
-                    word.id,
-                    row == null || (row.status == "NEW" && row.correctAnswers + row.incorrectAnswers == 0),
-                )
-            }
+    override fun studyCandidates(language: String) = combine(entities, progress) { words, states ->
+        words.filter { it.language == language }.map { word ->
+            val row = states.find { it.wordId == word.id }
+            com.rewordly.app.core.database.dao.StudyCandidate(
+                word.id,
+                row == null || (row.status == "NEW" && row.correctAnswers + row.incorrectAnswers == 0),
+                row?.status,
+                row?.nextReviewAt,
+            )
         }
+    }
 
     override fun observeAll(language: String): Flow<List<PopulatedWord>> =
         entities.map { list -> list.filter { it.language == language }.sortedBy { it.createdAt }.map(::populate) }

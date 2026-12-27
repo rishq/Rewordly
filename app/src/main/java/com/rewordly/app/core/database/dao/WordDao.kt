@@ -21,23 +21,14 @@ interface WordDao {
 
     @Query(
         """
-        SELECT words.id FROM words
-        LEFT JOIN word_progress ON word_progress.word_id = words.id
-        WHERE words.language = :language AND (word_progress.status IS NULL OR word_progress.status != 'LEARNED')
-        """,
-    )
-    fun observeStudyIds(language: String): Flow<List<String>>
-
-    @Query(
-        """
         SELECT w.id, CASE WHEN p.word_id IS NULL OR
             (p.status = 'NEW' AND p.correct_answers + p.incorrect_answers = 0)
-            THEN 1 ELSE 0 END AS fresh
+            THEN 1 ELSE 0 END AS fresh, p.status, p.next_review_at AS nextReviewAt
         FROM words w LEFT JOIN word_progress p ON p.word_id = w.id
-        WHERE w.language = :language AND (p.status IS NULL OR p.status != 'LEARNED')
+        WHERE w.language = :language
         """,
     )
-    suspend fun studyCandidates(language: String): List<StudyCandidate>
+    fun studyCandidates(language: String): Flow<List<StudyCandidate>>
 
     @Transaction
     @Query("SELECT * FROM words WHERE language = :language ORDER BY created_at ASC, text ASC")
@@ -116,4 +107,9 @@ interface WordDao {
 
 data class WordKeyRow(val id: String, val text: String)
 
-data class StudyCandidate(val id: String, val fresh: Boolean)
+data class StudyCandidate(
+    val id: String,
+    val fresh: Boolean,
+    val status: String?,
+    val nextReviewAt: Long?,
+)
