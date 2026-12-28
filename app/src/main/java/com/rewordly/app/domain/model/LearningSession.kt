@@ -11,6 +11,8 @@ data class LearningSession(
     val startedAt: Long,
     val completedAt: Long? = null,
     val completedWordIds: Set<String> = emptySet(),
+    val combo: Int = 0,
+    val earnedXp: Int = 0,
 ) {
     val total: Int get() = wordIds.size
     val completedCount: Int get() = completedWordIds.size

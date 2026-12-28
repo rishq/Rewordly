@@ -2,6 +2,9 @@ package com.rewordly.app.domain.model
 
 import java.time.LocalDate
 
+const val XP_PER_CARD = 5
+const val XP_PER_LEVEL = 100
+
 data class DailyProgress(
     val date: LocalDate,
     val wordsLearned: Int,
@@ -44,7 +47,12 @@ data class ProgressOverview(
     val streak: Streak,
     /** Oldest first, ending with today. */
     val activity: List<DailyProgress>,
+    val practiceCount: Int = 0,
 ) {
+    val xp: Int get() = practiceCount * XP_PER_CARD
+    val level: Int get() = 1 + xp / XP_PER_LEVEL
+    val levelXp: Int get() = xp % XP_PER_LEVEL
+
     /** Share of today's review workload completed, or null when nothing was due. */
     val reviewCompletion: Float?
         get() = (reviewedToday + wordsDueToday).takeIf { it > 0 }?.let { reviewedToday.toFloat() / it }

@@ -86,6 +86,32 @@ class LearnViewModelTest {
     }
 
     @Test
+    fun comboSurvivesRecreationAndBatchChangeUntilMiss() = runTest {
+        wordsAlreadyInProgress()
+        viewModel().onEvent(LearnUiEvent.Answer(true))
+        val vm = viewModel()
+        assertEquals(1, vm.content().session.combo)
+        time.advanceMillis(1000)
+        repeat(2) { vm.onEvent(LearnUiEvent.Answer(true)) }
+        assertEquals(3, vm.content().session.combo)
+        assertEquals(15, vm.batchXp.value)
+        vm.onEvent(LearnUiEvent.Answer(false))
+        assertEquals(0, vm.content().session.combo)
+        assertEquals(null, vm.batchXp.value)
+    }
+
+    @Test
+    fun finalCardEarnsXpEvenWhenNoWordsRemain() = runTest {
+        repository.items.value = words.take(1)
+        val vm = viewModel()
+        vm.onEvent(LearnUiEvent.Answer(true))
+        assertEquals(LearnUiState.Empty, vm.uiState.value)
+        assertEquals(5, vm.batchXp.value)
+        advanceTimeBy(3000)
+        assertEquals(null, vm.batchXp.value)
+    }
+
+    @Test
     fun aFinishedBatch_chainsStraightIntoTheNextOne() = runTest {
         val vm = viewModel()
         repeat(3) { vm.onEvent(LearnUiEvent.Answer(remembered = true)) }
@@ -93,6 +119,8 @@ class LearnViewModelTest {
         assertTrue(vm.uiState.value is LearnUiState.Content)
         assertEquals(1, vm.content().total)
         assertEquals(0, vm.content().index)
+        assertEquals(0, vm.content().session.combo)
+        assertEquals(15, vm.batchXp.value)
     }
 
     @Test
@@ -586,10 +614,13 @@ class LearnViewModelTest {
         vm.onEvent(LearnUiEvent.Answer(remembered = true))
         assertTrue(vm.content().submitFailed)
         assertEquals(0, vm.content().index)
+        assertEquals(0, vm.content().session.combo)
+        assertEquals(null, vm.batchXp.value)
 
         vm.onEvent(LearnUiEvent.Answer(remembered = true))
         assertFalse(vm.content().submitFailed)
         assertEquals(1, vm.content().index)
+        assertEquals(1, vm.content().session.combo)
     }
 
     @Test

@@ -94,9 +94,9 @@ class DefaultProgressRepository @Inject constructor(
             daysFor(today),
             reviewLogDao.observeOlderTimes(historyStart(today)).distinctUntilChanged().map { times ->
                 val zone = timeProvider.zone()
-                times.mapTo(mutableSetOf()) { ReviewHistoryCalculator.localDate(it, zone) }
+                times.size to times.mapTo(mutableSetOf()) { ReviewHistoryCalculator.localDate(it, zone) }
             },
-        ) { counts, totals, legacy, days, olderDates ->
+        ) { counts, totals, legacy, days, (olderCount, olderDates) ->
             val (goal, totalWords) = totals
             val byDay = ReviewHistoryCalculator.activity(days, legacy.map { it.toDomain() })
                 .associateBy { it.date }
@@ -111,6 +111,7 @@ class DefaultProgressRepository @Inject constructor(
                 savedWords = counts.saved,
                 totalWords = totalWords,
                 streak = computeStreak(byDay.values.toList(), today, olderDates),
+                practiceCount = olderCount + days.sumOf { it.wordsLearned + it.reviews },
                 activity = (CHART_WINDOW_DAYS - 1 downTo 0).map { offset ->
                     val date = today.minusDays(offset.toLong())
                     progressOf(byDay[date], date, goal)

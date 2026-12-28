@@ -7,7 +7,9 @@ import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.TimeProvider
 import com.rewordly.app.domain.model.LearningSession
 import com.rewordly.app.domain.model.ReviewRating
+import com.rewordly.app.domain.model.ReviewSubmitResult
 import com.rewordly.app.domain.model.WordWithProgress
+import com.rewordly.app.domain.model.XP_PER_CARD
 import com.rewordly.app.domain.model.isUntouched
 import com.rewordly.app.domain.repository.SettingsRepository
 import com.rewordly.app.domain.repository.VocabularyRepository
@@ -19,6 +21,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.random.Random
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -148,6 +151,9 @@ class LearnViewModel @Inject constructor(
 ) : ViewModel() {
     private val session = MutableStateFlow(restoreSession())
     private val flags = MutableStateFlow(CardFlags())
+    private val reward = MutableStateFlow<Int?>(null)
+    val batchXp: StateFlow<Int?> = reward
+    private var hideReward: Job? = null
     private var shownAt: Long = 0L
 
     private val visible = MutableStateFlow(true)
@@ -390,7 +396,13 @@ class LearnViewModel @Inject constructor(
             }
             if (session.value?.sessionId != sessionId) return@launch
             if (stored is AppResult.Success) {
-                complete(word.word.id)
+                val duplicate = stored.data == ReviewSubmitResult.Duplicate
+                val combo = when {
+                    duplicate || state.isFirstEncounter -> state.session.combo
+                    remembered -> state.session.combo + 1
+                    else -> 0
+                }
+                complete(word.word.id, combo, if (duplicate) 0 else XP_PER_CARD)
                 flags.value = CardFlags()
             } else {
                 // The card stays and can be answered again; any half-played pick flash is dropped with it.
@@ -415,16 +427,27 @@ class LearnViewModel @Inject constructor(
      * Finishes the card and in one breath continues the loop: if this was the last card of the batch,
      * the next one starts without an end screen вЂ” the user simply never runs out of cards.
      */
-    private suspend fun complete(wordId: String) {
+    private suspend fun complete(wordId: String, combo: Int, points: Int) {
         val current = session.value ?: return
         val completed = current.completedWordIds + wordId
+        val earnedXp = current.earnedXp + points
+        hideReward?.cancel()
+        reward.value = null
         if (completed.size >= current.total) {
-            val next = buildSession()
-            if (session.value == current) session.value = next.also(::persist)
+            val next = buildSession().copy(combo = combo)
+            if (session.value != current) return
+            session.value = next.also(::persist)
+            reward.value = earnedXp
+            hideReward = viewModelScope.launch {
+                delay(2_200)
+                reward.value = null
+            }
             return
         }
         session.value = current.copy(
             completedWordIds = completed,
+            combo = combo,
+            earnedXp = earnedXp,
             completedAt = null,
             currentPosition = current.currentPosition + 1,
         ).also(::persist)
@@ -481,6 +504,8 @@ class LearnViewModel @Inject constructor(
         savedStateHandle[KEY_WORD_IDS] = ArrayList(value.wordIds)
         savedStateHandle[KEY_STARTED_AT] = value.startedAt
         savedStateHandle[KEY_POSITION] = value.currentPosition
+        savedStateHandle[KEY_COMBO] = value.combo
+        savedStateHandle[KEY_XP] = value.earnedXp
         savedStateHandle[KEY_COMPLETED] = ArrayList(value.completedWordIds.toList())
         value.completedAt?.let { savedStateHandle[KEY_COMPLETED_AT] = it }
     }
@@ -491,6 +516,8 @@ class LearnViewModel @Inject constructor(
             sessionId = savedStateHandle[KEY_SESSION_ID] ?: return null,
             wordIds = wordIds,
             currentPosition = savedStateHandle[KEY_POSITION] ?: 0,
+            combo = savedStateHandle[KEY_COMBO] ?: 0,
+            earnedXp = savedStateHandle[KEY_XP] ?: 0,
             startedAt = savedStateHandle[KEY_STARTED_AT] ?: 0L,
             completedAt = savedStateHandle[KEY_COMPLETED_AT],
             completedWordIds = savedStateHandle.get<ArrayList<String>>(KEY_COMPLETED)?.toSet() ?: emptySet(),
@@ -508,6 +535,8 @@ class LearnViewModel @Inject constructor(
         const val KEY_WORD_IDS = "session_word_ids"
         const val KEY_STARTED_AT = "session_started_at"
         const val KEY_POSITION = "session_position"
+        const val KEY_COMBO = "session_combo"
+        const val KEY_XP = "session_xp"
         const val KEY_COMPLETED = "session_completed"
         const val KEY_COMPLETED_AT = "session_completed_at"
     }

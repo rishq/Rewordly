@@ -1,6 +1,7 @@
 package com.rewordly.app.data.repository
 
 import com.rewordly.app.core.database.entity.DailyActivityEntity
+import com.rewordly.app.core.database.entity.ReviewLogEntity
 import com.rewordly.app.data.local.MockVocabulary
 import com.rewordly.app.domain.model.WordStatus
 import com.rewordly.app.domain.usecase.ComputeStreakUseCase
@@ -40,6 +41,32 @@ class DefaultProgressRepositoryTest {
         ComputeStreakUseCase(),
         backgroundScope,
     )
+
+    @Test
+    fun levelIncludesOldAnswersAndCountsEachLogOnce() = runTest {
+        val entry = ReviewLogEntity(
+            wordId = "word", sessionId = "first", kind = "LEARN", quality = -1,
+            reviewedAt = 1L, durationMs = null, intervalBefore = 0, intervalAfter = 1,
+        )
+        logDao.insertLog(entry)
+        logDao.insertLog(entry)
+        repeat(19) {
+            logDao.insertLog(
+                entry.copy(
+                    sessionId = "review-$it",
+                    reviewedAt = if (it == 0) 2L else time.nowMillis(),
+                    kind = "REVIEW",
+                    quality = 1,
+                ),
+            )
+        }
+        val overview = repository().observeOverview().first()
+        assertEquals(20, overview.practiceCount)
+        assertEquals(100, overview.xp)
+        assertEquals(2, overview.level)
+        assertEquals(0, overview.levelXp)
+        assertEquals(95, overview.copy(practiceCount = 19).levelXp)
+    }
 
     @Test
     fun streakIncludesDaysBeforeHistoryWindow() = runTest {
@@ -89,5 +116,7 @@ class DefaultProgressRepositoryTest {
         assertEquals(time.today(), overview.activity.last().date)
         assertEquals(0, overview.activity.sumOf { it.wordsLearned })
         assertEquals(0, overview.streak.current)
+        assertEquals(1, overview.level)
+        assertEquals(0, overview.xp)
     }
 }
