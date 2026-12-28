@@ -18,7 +18,6 @@
     <string name="action_clear_all">Clear all</string>
     <string name="action_save">Save</string>
     <string name="action_unsave">Remove from saved</string>
-    <string name="action_continue_learning">Continue learning</string>
     <string name="action_reveal">Reveal translation</string>
     <string name="action_know">I know it</string>
     <string name="action_dont_know">I don\'t know it</string>
@@ -46,8 +45,22 @@
     <string name="greeting_afternoon">Good afternoon</string>
     <string name="greeting_evening">Good evening</string>
     <string name="greeting_night">Good night</string>
-    <string name="home_subtitle">Ready to learn something new?</string>
-    <string name="home_progress_title">Your progress</string>
+    <string name="practice_level">Level %1$d</string>
+    <string name="practice_xp">%1$d XP</string>
+    <string name="practice_next">%1$d XP to the next level</string>
+    <string name="practice_rule">Earn %1$d XP per card, even if you forget the word.</string>
+    <string name="practice_count">%1$d of %2$d</string>
+    <string name="practice_combo">%1$d in a row</string>
+    <string name="practice_earned">+%1$d XP</string>
+    <string name="practice_batch">Set complete! +%1$d XP</string>
+    <string name="practice_awards">Achievements</string>
+    <string name="practice_first">First card</string>
+    <string name="practice_fifty">50 answers</string>
+    <string name="practice_week">7 days in a row</string>
+    <string name="practice_unlocked">Unlocked</string>
+    <string name="practice_done">Goal reached!</string>
+    <string name="practice_plan">New: %1$d  ·  To review: %2$d</string>
+    <string name="practice_continue">Continue</string>
     <string name="home_progress_value">%1$d / %2$d</string>
     <plurals name="a11y_progress">
         <item quantity="one">%1$d of %2$d word learned today</item>
@@ -195,16 +208,11 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
-    <plurals name="words_today_goal">
-        <item quantity="one">Today\'s goal: %d word</item>
-        <item quantity="other">Today\'s goal: %d words</item>
-    </plurals>
 
     <!-- STEP 3: learning & spaced repetition -->
     <string name="learn_empty_title">Every word is learned</string>
     <string name="learn_empty_message">You reached the end of the list: every word was answered correctly often enough. New words show up here as soon as you add them to your vocabulary.</string>
     <string name="action_open_settings">Open settings</string>
-    <string name="action_learn_new">Learn new words</string>
     <string name="rating_again">Again</string>
     <string name="rating_hard">Hard</string>
     <string name="rating_good">Good</string>
@@ -455,7 +463,6 @@
 
     <!-- STEP 5: personalized learning -->
     <string name="home_plan_title">Today\'s plan</string>
-    <string name="home_plan_summary">%1$d new words for today</string>
     <string name="home_plan_all_done">Nothing left for today</string>
     <string name="home_plan_all_done_message">No new words yet. Come back later, or add words with the AI vocabulary.</string>
     <string name="home_plan_eased_off">Fewer new words today: several words are still hard for you.</string>

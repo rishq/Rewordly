@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,48 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import com.rewordly.app.R
 import com.rewordly.app.core.ui.labelRes
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.domain.model.Difficulty
 import com.rewordly.app.domain.model.RecommendationReason
-
-/**
- * Summary of the recommended session: how many new words the plan will introduce today.
- * Learning is one endless loop, so there is nothing to schedule on the side.
- */
-@Composable
-fun TodayPlanCard(newWordCount: Int, easedOff: Boolean, onStartLearning: () -> Unit, modifier: Modifier = Modifier) {
-    SectionCard(title = stringResource(R.string.home_plan_title), modifier = modifier) {
-        if (newWordCount == 0) {
-            Text(
-                text = stringResource(R.string.home_plan_all_done_message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.home_plan_summary, newWordCount),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        if (easedOff) {
-            Text(
-                text = stringResource(R.string.home_plan_eased_off),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (newWordCount > 0) {
-            SecondaryButton(
-                text = stringResource(R.string.action_learn_new),
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                onClick = onStartLearning,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
 
 /** A recommended word with the reason it was recommended, so the suggestion is never opaque. */
 @Composable

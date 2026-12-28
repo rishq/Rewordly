@@ -1,6 +1,9 @@
 package com.rewordly.app.feature.learn
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +16,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.ANSWER_FORGOT_TAG
 import com.rewordly.app.core.ui.components.ANSWER_REMEMBERED_TAG
@@ -42,6 +47,7 @@ class LearnScreenTest {
     private val events = mutableListOf<LearnUiEvent>()
     private var openedWordId: String? = null
 
+    @OptIn(ExperimentalTestApi::class)
     private fun show(
         position: Int = 0,
         revealed: Boolean = false,
@@ -56,6 +62,7 @@ class LearnScreenTest {
         currentMode: () -> StudyMode? = { answerMode },
         currentPosition: () -> Int = { position },
         failed: () -> Boolean = { false },
+        size: DpSize? = null,
     ) {
         val input = mutableStateOf(typed)
         compose.setRewordlyContent {
@@ -65,28 +72,58 @@ class LearnScreenTest {
             } else {
                 WordProgress(items[index].word.id, status = WordStatus.LEARNING, correctAnswers = 1)
             }
-            LearnContent(
-                state = LearnUiState.Content(
-                    session = session.copy(currentPosition = index),
-                    items = items,
-                    current = items[index].copy(progress = progress),
-                    variants = variants,
-                    answerMode = currentMode(),
-                    typed = input.value,
-                    typeMismatch = typeMismatch,
-                    pickedVariant = pickedVariant,
-                    correctPick = correctPick,
-                    revealed = revealed,
-                    isSubmitting = submitting,
-                    submitFailed = failed(),
-                ),
-                onEvent = {
-                    if (it is LearnUiEvent.TypeText) input.value = it.text
-                    events += it
-                },
-                onOpenWord = { openedWordId = it },
-            )
+            val content: @androidx.compose.runtime.Composable () -> Unit = {
+                LearnContent(
+                    state = LearnUiState.Content(
+                        session = session.copy(currentPosition = index),
+                        items = items,
+                        current = items[index].copy(progress = progress),
+                        variants = variants,
+                        answerMode = currentMode(),
+                        typed = input.value,
+                        typeMismatch = typeMismatch,
+                        pickedVariant = pickedVariant,
+                        correctPick = correctPick,
+                        revealed = revealed,
+                        isSubmitting = submitting,
+                        submitFailed = failed(),
+                    ),
+                    onEvent = {
+                        if (it is LearnUiEvent.TypeText) input.value = it.text
+                        events += it
+                    },
+                    onOpenWord = { openedWordId = it },
+                )
+            }
+            if (size == null) {
+                content()
+            } else {
+                DeviceConfigurationOverride(
+                    DeviceConfigurationOverride.ForcedSize(size),
+                    content,
+                )
+            }
         }
+    }
+
+    @Test
+    fun shortWideScreenKeepsWordAndAnswersVisible() {
+        show(size = DpSize(580.dp, 164.dp))
+        compose.onNodeWithText(items.first().word.text).assertIsDisplayed()
+        compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(ANSWER_FORGOT_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun batchRewardGivesWayToCountAndCombo() {
+        val xp = mutableStateOf<Int?>(15)
+        compose.setRewordlyContent {
+            PracticeHeader(session.copy(combo = 3), xp.value)
+        }
+        compose.onNodeWithText(uiString(R.string.practice_batch, 15)).assertIsDisplayed()
+        compose.runOnIdle { xp.value = null }
+        compose.onNodeWithText(uiString(R.string.practice_count, 1, 3)).assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.practice_combo, 3)).assertIsDisplayed()
     }
 
     @Test

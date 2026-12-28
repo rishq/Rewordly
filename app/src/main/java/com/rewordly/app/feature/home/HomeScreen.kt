@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -30,14 +32,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.EmptyState
 import com.rewordly.app.core.ui.components.ErrorState
+import com.rewordly.app.core.ui.components.LevelProgress
 import com.rewordly.app.core.ui.components.LoadingState
-import com.rewordly.app.core.ui.components.PrimaryButton
 import com.rewordly.app.core.ui.components.ProgressCard
 import com.rewordly.app.core.ui.components.RecommendedWordItem
+import com.rewordly.app.core.ui.components.SecondaryButton
 import com.rewordly.app.core.ui.components.SectionCard
 import com.rewordly.app.core.ui.components.SectionHeader
 import com.rewordly.app.core.ui.components.StatTile
-import com.rewordly.app.core.ui.components.TodayPlanCard
 import com.rewordly.app.core.ui.components.WordListItem
 import com.rewordly.app.core.ui.listItemMotion
 import com.rewordly.app.core.ui.messageRes
@@ -102,45 +104,30 @@ private fun HomeContent(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .wrapContentWidth()
+            .widthIn(max = Dimens.maxContentWidth)
             .padding(contentPadding),
         contentPadding = PaddingValues(Dimens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(Dimens.spaceLg),
     ) {
         item(key = "greeting") {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
                 Text(
                     text = stringResource(state.greeting.labelRes),
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.semantics { heading() },
                 )
-                Text(
-                    text = stringResource(R.string.home_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                LevelProgress(overview)
             }
         }
         item(key = "plan") {
-            TodayPlanCard(
-                newWordCount = state.plan.newWordCount,
-                easedOff = state.plan.easedOff,
-                onStartLearning = onContinueLearning,
+            ProgressCard(
+                today = overview.today,
+                plan = state.plan,
+                onContinue = onContinueLearning,
+                continueEnabled = overview.totalWords > overview.wordsLearned || overview.wordsDueToday > 0,
                 modifier = listItemMotion(),
             )
-        }
-        // Once the daily goal is met the card would just repeat 100% forever, so it goes away until
-        // tomorrow; the plan card above carries the continue-learning action either way.
-        if (!insight.isGoalReached) {
-            item(key = "progress") {
-                ProgressCard(
-                    learnedToday = insight.learnedToday,
-                    dailyGoal = insight.dailyGoal,
-                    fraction = insight.goalFraction,
-                    onContinue = onContinueLearning,
-                    continueEnabled = overview.newWordsAvailable > 0,
-                    modifier = listItemMotion(),
-                )
-            }
         }
         if (state.showPlacementPrompt) {
             item(key = "placement") {
@@ -173,7 +160,7 @@ private fun HomeContent(
                         icon = Icons.Outlined.CheckCircle,
                         value = overview.totalWords.toString(),
                         label = stringResource(R.string.home_total_words),
-                        tint = MaterialTheme.extraColors.streak,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
                     StatTile(
@@ -260,7 +247,7 @@ private fun PlacementPromptCard(onOpenPlacement: () -> Unit, modifier: Modifier 
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        PrimaryButton(
+        SecondaryButton(
             text = stringResource(R.string.home_check_level_action),
             icon = Icons.Outlined.School,
             onClick = onOpenPlacement,

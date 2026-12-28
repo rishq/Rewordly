@@ -5,10 +5,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +37,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Keyboard
@@ -45,17 +53,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -67,14 +80,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.EmptyState
 import com.rewordly.app.core.ui.components.LoadingState
+import com.rewordly.app.core.ui.components.PracticeBar
 import com.rewordly.app.core.ui.components.PrimaryButton
 import com.rewordly.app.core.ui.components.SecondaryButton
 import com.rewordly.app.core.ui.components.StudyAnswerBar
 import com.rewordly.app.core.ui.components.SwipeableCard
 import com.rewordly.app.core.ui.motionTween
+import com.rewordly.app.core.ui.rememberMotionEnabled
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.core.ui.theme.extraColors
+import com.rewordly.app.domain.model.LearningSession
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +100,17 @@ fun LearnScreen(onOpenWord: (String) -> Unit, viewModel: LearnViewModel = hiltVi
         onStopOrDispose { viewModel.setVisible(false) }
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.learn_title)) }) }) { padding ->
+    val batchXp by viewModel.batchXp.collectAsStateWithLifecycle()
+    Scaffold(topBar = {
+        val session = (uiState as? LearnUiState.Content)?.session
+        if (session != null || batchXp != null) {
+            Box(Modifier.fillMaxWidth().statusBarsPadding(), contentAlignment = Alignment.Center) {
+                PracticeHeader(session, batchXp)
+            }
+        } else {
+            TopAppBar(title = { Text(stringResource(R.string.learn_title)) })
+        }
+    }) { padding ->
         when (val state = uiState) {
             LearnUiState.Loading -> LoadingState(Modifier.padding(padding))
             LearnUiState.Empty -> EmptyState(
@@ -100,6 +126,66 @@ fun LearnScreen(onOpenWord: (String) -> Unit, viewModel: LearnViewModel = hiltVi
                 modifier = Modifier.padding(padding),
             )
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PracticeHeader(session: LearningSession?, batchXp: Int?) {
+    val colors = MaterialTheme.colorScheme
+    val highlight = MaterialTheme.extraColors.streak
+    Column(
+        modifier = Modifier.padding(horizontal = Dimens.screenPadding, vertical = Dimens.spaceSm)
+            .widthIn(max = Dimens.maxContentWidth).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+    ) {
+        val enter = fadeIn(motionTween(160)) + slideInVertically(motionTween(200)) { it / 3 }
+        val exit = fadeOut(motionTween(100))
+        AnimatedContent(
+            targetState = batchXp,
+            transitionSpec = { (enter togetherWith exit).using(null) },
+            label = "batch-reward",
+        ) { xp ->
+            if (xp != null) {
+                Row(
+                    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.EmojiEvents, null, tint = highlight)
+                    Text(stringResource(R.string.practice_batch, xp), style = MaterialTheme.typography.titleMedium)
+                }
+            } else if (session != null) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        stringResource(R.string.practice_count, session.completedCount, session.total),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (session.combo >= 2) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.LocalFireDepartment, null, tint = highlight)
+                            Text(
+                                stringResource(R.string.practice_combo, session.combo),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = highlight,
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Bolt, null, tint = colors.primary)
+                        Text(
+                            stringResource(R.string.practice_earned, session.earnedXp),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.primary,
+                        )
+                    }
+                }
+            }
+        }
+        PracticeBar(if (batchXp != null) 1f else session?.fraction ?: 0f)
     }
 }
 
@@ -121,97 +207,139 @@ fun LearnContent(
     BackHandler(enabled = mode != null && !state.isSubmitting && !state.correctPick) {
         mode?.let { onEvent(LearnUiEvent.SelectMode(it)) }
     }
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = Dimens.screenPadding, vertical = Dimens.spaceSm),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The card and the panel scroll; the two answers stay pinned to the bottom of the screen.
-        BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            CardWithPanel(
-                viewport = maxHeight,
-                card = { cardHeight ->
-                    SwipeableCard(
-                        leftLabel = remembered,
-                        rightLabel = forgotten,
-                        onSwipeLeft = { onEvent(LearnUiEvent.Answer(remembered = true)) },
-                        onSwipeRight = { onEvent(LearnUiEvent.Answer(remembered = false)) },
-                        enabled = !state.isSubmitting && !state.correctPick,
-                        resetKey = state.cardKey to state.submitFailed,
-                        modifier = Modifier
-                            .widthIn(max = Dimens.maxContentWidth)
-                            .fillMaxWidth(),
-                    ) {
-                        // Dispose the old face before centering the next one, including any reveal animation.
-                        key(state.cardKey) {
-                            StudyCard(
-                                word = state.current.word,
-                                revealed = state.revealed,
-                                englishFirst = state.isFirstEncounter,
-                                cardHeight = cardHeight,
-                                saved = state.current.progress.isSaved,
-                                onToggleSaved = { onEvent(LearnUiEvent.ToggleSaved) },
-                                onOpenWord = { onOpenWord(state.current.word.id) },
-                            )
-                        }
-                    }
-                },
-                panel = {
-                    val fadeTween = motionTween<Float>()
-                    val sizeTween = motionTween<IntSize>()
-                    AnimatedContent(
-                        targetState = state.panel,
-                        transitionSpec = {
-                            (fadeIn(fadeTween) togetherWith fadeOut(fadeTween)).using(
-                                SizeTransform { _, _ -> sizeTween },
-                            )
-                        },
-                        label = "learn-mode-panel",
-                    ) { panel ->
-                        when (panel) {
-                            LearnPanel.TYPE -> LearnTypingPanel(state = state, onEvent = onEvent)
-                            LearnPanel.OPTIONS -> LearnOptionsPanel(state = state, onEvent = onEvent)
-                            LearnPanel.VERDICT -> LearnVerdictPanel(state = state)
-                            LearnPanel.NONE -> Box(Modifier.fillMaxWidth())
-                        }
-                    }
-                    AnimatedVisibility(
-                        visible = state.submitFailed,
-                        enter = fadeIn(motionTween()) + expandVertically(motionTween()),
-                        exit = fadeOut(motionTween()) + shrinkVertically(motionTween()),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.study_submit_failed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .widthIn(max = Dimens.maxContentWidth)
-                                .fillMaxWidth(),
-                        )
-                    }
-                },
-            )
-        }
-        AnimatedVisibility(
-            visible = mode == null,
-            enter = fadeIn(motionTween()) + expandVertically(motionTween()),
-            exit = fadeOut(motionTween()) + shrinkVertically(motionTween()),
-        ) {
-            Column {
-                Spacer(Modifier.height(Dimens.spaceSm))
-                LearnModeSelector(state = state, onEvent = onEvent)
+        val wide = maxHeight < 300.dp && maxWidth >= 480.dp
+        val card: @Composable (Modifier) -> Unit = { cardModifier ->
+            BoxWithConstraints(modifier = cardModifier.widthIn(max = Dimens.maxContentWidth)) {
+                CardWithPanel(
+                    viewport = maxHeight,
+                    scrollKey = state.cardKey,
+                    card = { cardHeight ->
+                        StudyWord(state, remembered, forgotten, cardHeight, onEvent, onOpenWord)
+                    },
+                    panel = { StudyPanel(state, onEvent) },
+                )
             }
         }
-        StudyAnswerBar(
-            rememberedLabel = remembered,
-            forgottenLabel = forgotten,
-            onAnswer = { onEvent(LearnUiEvent.Answer(remembered = it)) },
-            enabled = !state.isSubmitting && !state.correctPick,
+        val controls: @Composable ColumnScope.() -> Unit = {
+            AnimatedVisibility(
+                visible = mode == null,
+                enter = fadeIn(motionTween()) + expandVertically(motionTween()),
+                exit = fadeOut(motionTween()) + shrinkVertically(motionTween()),
+            ) {
+                Column {
+                    if (!wide) Spacer(Modifier.height(Dimens.spaceSm))
+                    LearnModeSelector(state = state, onEvent = onEvent, compact = wide)
+                }
+            }
+            StudyAnswerBar(
+                rememberedLabel = remembered,
+                forgottenLabel = forgotten,
+                onAnswer = { onEvent(LearnUiEvent.Answer(remembered = it)) },
+                enabled = !state.isSubmitting && !state.correctPick,
+                modifier = Modifier.widthIn(max = Dimens.maxContentWidth).padding(top = Dimens.spaceSm),
+            )
+        }
+        if (wide) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                card(Modifier.weight(1f))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = controls)
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                card(Modifier.weight(1f))
+                controls()
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudyWord(
+    state: LearnUiState.Content,
+    remembered: String,
+    forgotten: String,
+    cardHeight: Dp,
+    onEvent: (LearnUiEvent) -> Unit,
+    onOpenWord: (String) -> Unit,
+) {
+    SwipeableCard(
+        leftLabel = remembered,
+        rightLabel = forgotten,
+        onSwipeLeft = { onEvent(LearnUiEvent.Answer(remembered = true)) },
+        onSwipeRight = { onEvent(LearnUiEvent.Answer(remembered = false)) },
+        enabled = !state.isSubmitting && !state.correctPick,
+        resetKey = state.cardKey to state.submitFailed,
+        modifier = Modifier
+            .widthIn(max = Dimens.maxContentWidth)
+            .fillMaxWidth(),
+    ) {
+        // Dispose the old face before centering the next one, including any reveal animation.
+        key(state.cardKey) {
+            val motion = rememberMotionEnabled()
+            val arrival = remember { Animatable(if (motion) 0f else 1f) }
+            val spec = motionTween<Float>(220)
+            LaunchedEffect(Unit) { arrival.animateTo(1f, spec) }
+            StudyCard(
+                modifier = Modifier.graphicsLayer {
+                    val remaining = 1f - arrival.value
+                    alpha = 1f - 0.4f * remaining
+                    translationY = 12.dp.toPx() * remaining
+                    scaleX = 1f - 0.025f * remaining
+                    scaleY = scaleX
+                },
+                word = state.current.word,
+                revealed = state.revealed,
+                englishFirst = state.isFirstEncounter,
+                cardHeight = cardHeight,
+                saved = state.current.progress.isSaved,
+                onToggleSaved = { onEvent(LearnUiEvent.ToggleSaved) },
+                onOpenWord = { onOpenWord(state.current.word.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudyPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit) {
+    val fadeTween = motionTween<Float>()
+    val sizeTween = motionTween<IntSize>()
+    AnimatedContent(
+        targetState = state.panel,
+        transitionSpec = {
+            (fadeIn(fadeTween) togetherWith fadeOut(fadeTween)).using(
+                SizeTransform { _, _ -> sizeTween },
+            )
+        },
+        label = "learn-mode-panel",
+    ) { panel ->
+        when (panel) {
+            LearnPanel.TYPE -> LearnTypingPanel(state = state, onEvent = onEvent)
+            LearnPanel.OPTIONS -> LearnOptionsPanel(state = state, onEvent = onEvent)
+            LearnPanel.VERDICT -> LearnVerdictPanel(state = state)
+            LearnPanel.NONE -> Box(Modifier.fillMaxWidth())
+        }
+    }
+    AnimatedVisibility(
+        visible = state.submitFailed,
+        enter = fadeIn(motionTween()) + expandVertically(motionTween()),
+        exit = fadeOut(motionTween()) + shrinkVertically(motionTween()),
+    ) {
+        Text(
+            text = stringResource(R.string.study_submit_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .widthIn(max = Dimens.maxContentWidth)
-                .padding(top = Dimens.spaceSm),
+                .fillMaxWidth(),
         )
     }
 }
@@ -220,8 +348,14 @@ fun LearnContent(
  * Long examples can still grow beyond the viewport and scroll with the panel.
  */
 @Composable
-private fun CardWithPanel(viewport: Dp, card: @Composable (Dp) -> Unit, panel: @Composable ColumnScope.() -> Unit) {
-    SubcomposeLayout(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { constraints ->
+private fun CardWithPanel(
+    viewport: Dp,
+    scrollKey: Pair<String, String>,
+    card: @Composable (Dp) -> Unit,
+    panel: @Composable ColumnScope.() -> Unit,
+) {
+    val scroll = key(scrollKey) { rememberScrollState() }
+    SubcomposeLayout(Modifier.fillMaxSize().verticalScroll(scroll)) { constraints ->
         val controls = subcompose("panel") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, content = panel)
         }.single().measure(constraints.copy(minHeight = 0))
@@ -236,14 +370,15 @@ private fun CardWithPanel(viewport: Dp, card: @Composable (Dp) -> Unit, panel: @
 }
 
 @Composable
-private fun LearnModeSelector(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit) {
+private fun LearnModeSelector(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit, compact: Boolean) {
     val typeLabel = stringResource(R.string.learn_mode_type)
     val seeLabel = stringResource(R.string.learn_mode_see)
     val optionsLabel = stringResource(R.string.learn_mode_options)
     Row(
         modifier = Modifier
             .widthIn(max = Dimens.maxContentWidth)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .height(if (compact) Dimens.buttonHeight else MODE_BUTTON_SIZE),
         horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
     ) {
         ModeButton(

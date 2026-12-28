@@ -1,10 +1,12 @@
 package com.rewordly.app.core.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -44,7 +46,8 @@ fun StudyAnswerBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(ANSWER_BAR_HEIGHT),
+            .heightIn(min = ANSWER_BAR_HEIGHT)
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
     ) {
         AnswerHalf(
@@ -103,6 +106,7 @@ private fun AnswerHalf(
             if (iconFirst) AnswerIcon(icon)
             Text(
                 text = label,
+                modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
             )

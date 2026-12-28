@@ -102,15 +102,15 @@ data class RewordlyExtraColors(
 private val LightExtra = RewordlyExtraColors(
     know = LightTertiary,
     study = LightPrimary,
-    streak = LightPrimary,
-    brandGradient = Brush.linearGradient(listOf(LightPrimary, LightPrimary)),
+    streak = Color(0xFFA15000),
+    brandGradient = Brush.linearGradient(listOf(Color(0xFF243FA4), Color(0xFF2466DD))),
 )
 
 private val DarkExtra = RewordlyExtraColors(
     know = DarkTertiary,
     study = DarkPrimary,
-    streak = DarkPrimary,
-    brandGradient = Brush.linearGradient(listOf(DarkPrimary, DarkPrimary)),
+    streak = Color(0xFFFFC05C),
+    brandGradient = Brush.linearGradient(listOf(Color(0xFF1E347A), Color(0xFF234FB5))),
 )
 
 private val LocalExtraColors = staticCompositionLocalOf { LightExtra }

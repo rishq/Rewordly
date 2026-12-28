@@ -21,7 +21,6 @@
     <string name="action_clear_all">Очистить всё</string>
     <string name="action_save">Сохранить</string>
     <string name="action_unsave">Убрать из сохранённых</string>
-    <string name="action_continue_learning">Продолжить обучение</string>
     <string name="action_reveal">Показать перевод</string>
     <string name="action_know">Я знаю</string>
     <string name="action_dont_know">Не знаю</string>
@@ -52,8 +51,22 @@
     <string name="greeting_afternoon">Добрый день</string>
     <string name="greeting_evening">Добрый вечер</string>
     <string name="greeting_night">Доброй ночи</string>
-    <string name="home_subtitle">Готовы узнать что-то новое?</string>
-    <string name="home_progress_title">Ваш прогресс</string>
+    <string name="practice_level">Уровень %1$d</string>
+    <string name="practice_xp">%1$d XP</string>
+    <string name="practice_next">До следующего уровня: %1$d XP</string>
+    <string name="practice_rule">За каждую карточку +%1$d XP, даже если слово не вспомнилось.</string>
+    <string name="practice_count">%1$d из %2$d</string>
+    <string name="practice_combo">%1$d подряд</string>
+    <string name="practice_earned">+%1$d XP</string>
+    <string name="practice_batch">Подборка пройдена! +%1$d XP</string>
+    <string name="practice_awards">Достижения</string>
+    <string name="practice_first">Первая карточка</string>
+    <string name="practice_fifty">50 ответов</string>
+    <string name="practice_week">7 дней подряд</string>
+    <string name="practice_unlocked">Получено</string>
+    <string name="practice_done">Цель достигнута!</string>
+    <string name="practice_plan">Новых: %1$d  ·  Повторить: %2$d</string>
+    <string name="practice_continue">Продолжить</string>
     <string name="home_progress_value">%1$d / %2$d</string>
     <plurals name="a11y_progress">
         <item quantity="one">Выучено %1$d из %2$d слова сегодня</item>
@@ -226,18 +239,11 @@
         <item quantity="many">%d дней</item>
         <item quantity="other">%d дня</item>
     </plurals>
-    <plurals name="words_today_goal">
-        <item quantity="one">Цель на сегодня: %d слово</item>
-        <item quantity="few">Цель на сегодня: %d слова</item>
-        <item quantity="many">Цель на сегодня: %d слов</item>
-        <item quantity="other">Цель на сегодня: %d слова</item>
-    </plurals>
 
     <!-- STEP 3: learning & spaced repetition -->
     <string name="learn_empty_title">Все слова выучены</string>
     <string name="learn_empty_message">Вы дошли до конца списка: каждое слово отвечено правильно нужное число раз. Новые слова появятся здесь, как только вы добавите их в словарь.</string>
     <string name="action_open_settings">Открыть настройки</string>
-    <string name="action_learn_new">Учить новые слова</string>
     <string name="rating_again">Снова</string>
     <string name="rating_hard">Трудно</string>
     <string name="rating_good">Хорошо</string>
@@ -508,7 +514,6 @@
 
     <!-- STEP 5: personalized learning -->
     <string name="home_plan_title">План на сегодня</string>
-    <string name="home_plan_summary">%1$d новых слов на сегодня</string>
     <string name="home_plan_all_done">На сегодня всё</string>
     <string name="home_plan_all_done_message">Новых слов пока нет. Загляните позже или добавьте слова через ИИ-словарь.</string>
     <string name="home_plan_eased_off">Новых слов сегодня меньше: несколько слов всё ещё даются трудно.</string>

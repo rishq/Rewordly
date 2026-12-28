@@ -1,6 +1,7 @@
 package com.rewordly.app.feature.profile
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Flag
@@ -30,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewordly.app.R
 import com.rewordly.app.core.ui.components.ActivityChart
 import com.rewordly.app.core.ui.components.ErrorState
+import com.rewordly.app.core.ui.components.LevelProgress
 import com.rewordly.app.core.ui.components.LoadingState
 import com.rewordly.app.core.ui.components.RecommendedWordItem
 import com.rewordly.app.core.ui.components.SecondaryButton
@@ -50,6 +58,8 @@ import com.rewordly.app.core.ui.theme.extraColors
 import com.rewordly.app.domain.model.LearningInsight
 import com.rewordly.app.domain.model.ProgressOverview
 import com.rewordly.app.domain.model.ReviewStatistics
+import com.rewordly.app.domain.model.XP_PER_CARD
+import com.rewordly.app.domain.model.XP_PER_LEVEL
 import com.rewordly.app.domain.model.weakReason
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -119,12 +129,27 @@ private fun ProfileContent(
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
         ) {
+            LevelProgress(overview)
+            Text(
+                stringResource(R.string.practice_next, XP_PER_LEVEL - overview.levelXp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SectionCard(title = stringResource(R.string.practice_awards)) {
+                Award(Icons.Filled.Star, R.string.practice_first, overview.practiceCount, 1)
+                Award(Icons.Filled.EmojiEvents, R.string.practice_fifty, overview.practiceCount, 50)
+                Award(Icons.Filled.LocalFireDepartment, R.string.practice_week, overview.streak.longest, 7)
+                Text(
+                    stringResource(R.string.practice_rule, XP_PER_CARD),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
                 StatTile(
                     icon = Icons.Outlined.CheckCircle,
                     value = overview.wordsLearned.toString(),
                     label = stringResource(R.string.profile_words_learned),
-                    tint = MaterialTheme.extraColors.streak,
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
@@ -183,6 +208,33 @@ private fun ProfileContent(
                 icon = Icons.Outlined.History,
                 onClick = onOpenHistory,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Award(icon: ImageVector, @StringRes title: Int, count: Int, target: Int) {
+    val achieved = count >= target
+    val tint = if (achieved) MaterialTheme.extraColors.streak else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.background(tint.copy(alpha = 0.1f), CircleShape).padding(Dimens.spaceSm),
+        )
+        Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        if (achieved) {
+            Icon(Icons.Filled.CheckCircle, stringResource(R.string.practice_unlocked), tint = tint)
+        } else {
+            Text(
+                stringResource(R.string.home_progress_value, count, target),
+                style = MaterialTheme.typography.labelLarge,
             )
         }
     }

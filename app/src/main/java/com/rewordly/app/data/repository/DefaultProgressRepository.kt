@@ -111,7 +111,7 @@ class DefaultProgressRepository @Inject constructor(
                 savedWords = counts.saved,
                 totalWords = totalWords,
                 streak = computeStreak(byDay.values.toList(), today, olderDates),
-                practiceCount = olderCount + days.sumOf { it.wordsLearned + it.reviews },
+                practiceCount = olderCount + days.sumOf { it.activity },
                 activity = (CHART_WINDOW_DAYS - 1 downTo 0).map { offset ->
                     val date = today.minusDays(offset.toLong())
                     progressOf(byDay[date], date, goal)

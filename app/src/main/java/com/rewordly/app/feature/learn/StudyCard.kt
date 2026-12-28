@@ -59,13 +59,14 @@ internal fun StudyCard(
     saved: Boolean,
     onToggleSaved: () -> Unit,
     onOpenWord: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val background = remember(colors) {
         Brush.verticalGradient(listOf(colors.primaryContainer, colors.surfaceContainerLowest))
     }
     ElevatedCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = cardHeight),
         shape = MaterialTheme.shapes.extraLarge,

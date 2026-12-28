@@ -45,8 +45,14 @@ class DefaultProgressRepositoryTest {
     @Test
     fun levelIncludesOldAnswersAndCountsEachLogOnce() = runTest {
         val entry = ReviewLogEntity(
-            wordId = "word", sessionId = "first", kind = "LEARN", quality = -1,
-            reviewedAt = 1L, durationMs = null, intervalBefore = 0, intervalAfter = 1,
+            wordId = "word",
+            sessionId = "first",
+            kind = "LEARN",
+            quality = -1,
+            reviewedAt = 1L,
+            durationMs = null,
+            intervalBefore = 0,
+            intervalAfter = 1,
         )
         logDao.insertLog(entry)
         logDao.insertLog(entry)
