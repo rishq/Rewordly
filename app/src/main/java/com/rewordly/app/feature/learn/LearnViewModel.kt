@@ -429,28 +429,18 @@ class LearnViewModel @Inject constructor(
      */
     private suspend fun complete(wordId: String, combo: Int, points: Int) {
         val current = session.value ?: return
-        val completed = current.completedWordIds + wordId
-        val earnedXp = current.earnedXp + points
         hideReward?.cancel()
         reward.value = null
-        if (completed.size >= current.total) {
-            val next = buildSession().copy(combo = combo)
-            if (session.value != current) return
-            session.value = next.also(::persist)
-            reward.value = earnedXp
-            hideReward = viewModelScope.launch {
-                delay(2_200)
-                reward.value = null
-            }
-            return
-        }
-        session.value = current.copy(
-            completedWordIds = completed,
+        // Save the final answer too: loading the next batch can suspend across process recreation.
+        val updated = current.copy(
+            completedWordIds = current.completedWordIds + wordId,
             combo = combo,
-            earnedXp = earnedXp,
+            earnedXp = current.earnedXp + points,
             completedAt = null,
             currentPosition = current.currentPosition + 1,
         ).also(::persist)
+        session.value = updated
+        if (updated.isFinished) startNewSession()
     }
 
     private suspend fun buildSession(): LearningSession {
@@ -459,7 +449,18 @@ class LearnViewModel @Inject constructor(
     }
 
     private suspend fun startNewSession() {
-        session.value = buildSession().also(::persist)
+        val previous = session.value
+        val next = buildSession()
+        if (session.value != previous) return
+        val finished = previous?.takeIf { it.isFinished }
+        session.value = next.copy(combo = finished?.combo ?: 0).also(::persist)
+        if (finished != null) {
+            reward.value = finished.earnedXp
+            hideReward = viewModelScope.launch {
+                delay(2_200)
+                reward.value = null
+            }
+        }
     }
 
     private fun toState(
@@ -469,7 +470,7 @@ class LearnViewModel @Inject constructor(
         previous: LearnUiState,
     ): LearnUiState {
         if (current == null) return LearnUiState.Loading
-        if (wordSet.sessionId != current.sessionId || wordSet.ids != current.wordIds) {
+        if (current.isFinished || wordSet.sessionId != current.sessionId || wordSet.ids != current.wordIds) {
             // The words on hand still belong to the previous batch: the card that is on screen stays,
             // so a finished batch does not flash an empty screen while the new words are on their way.
             return (previous as? LearnUiState.Content)?.copy(isSubmitting = true) ?: LearnUiState.Loading

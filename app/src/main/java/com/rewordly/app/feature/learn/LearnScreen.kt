@@ -252,6 +252,12 @@ fun LearnContent(
                 card(Modifier.weight(1f))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = controls)
             }
+        } else if (maxHeight < 300.dp) {
+            val scroll = key(state.cardKey) { rememberScrollState() }
+            Column(Modifier.verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+                card(Modifier)
+                controls()
+            }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 card(Modifier.weight(1f))
@@ -354,13 +360,19 @@ private fun CardWithPanel(
     card: @Composable (Dp) -> Unit,
     panel: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = key(scrollKey) { rememberScrollState() }
-    SubcomposeLayout(Modifier.fillMaxSize().verticalScroll(scroll)) { constraints ->
+    val bounded = viewport != Dp.Infinity
+    val layout = if (bounded) {
+        Modifier.fillMaxSize().verticalScroll(key(scrollKey) { rememberScrollState() })
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    SubcomposeLayout(layout) { constraints ->
         val controls = subcompose("panel") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, content = panel)
         }.single().measure(constraints.copy(minHeight = 0))
         val gap = minOf(controls.height, Dimens.spaceSm.roundToPx())
-        val height = (viewport - (controls.height + gap).toDp()).coerceAtLeast(Dimens.vocabularyCardMinHeight)
+        val available = if (bounded) viewport - (controls.height + gap).toDp() else 0.dp
+        val height = available.coerceAtLeast(Dimens.vocabularyCardMinHeight)
         val face = subcompose("card") { card(height) }.single().measure(constraints.copy(minHeight = 0))
         layout(constraints.maxWidth, face.height + gap + controls.height) {
             face.placeRelative((constraints.maxWidth - face.width) / 2, 0)

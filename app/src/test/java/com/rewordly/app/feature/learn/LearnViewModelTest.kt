@@ -101,6 +101,23 @@ class LearnViewModelTest {
     }
 
     @Test
+    fun recreationDuringBatchQueryKeepsFinalAnswerAndReward() = runTest {
+        wordsAlreadyInProgress()
+        val vm = viewModel()
+        val gate = CompletableDeferred<Unit>()
+        repository.vocabularyGate = gate
+        repeat(3) { vm.onEvent(LearnUiEvent.Answer(true)) }
+        val snapshot = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })
+        time.advanceMillis(1000)
+        val restored = viewModel(snapshot)
+        gate.complete(Unit)
+        assertEquals(3, restored.content().session.combo)
+        assertEquals(0, restored.content().completedCount)
+        assertEquals(15, restored.batchXp.value)
+        assertEquals(3, reviews.submissions.size)
+    }
+
+    @Test
     fun finalCardEarnsXpEvenWhenNoWordsRemain() = runTest {
         repository.items.value = words.take(1)
         val vm = viewModel()

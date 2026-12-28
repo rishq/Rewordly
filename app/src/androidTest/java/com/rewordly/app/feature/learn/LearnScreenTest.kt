@@ -3,6 +3,7 @@ package com.rewordly.app.feature.learn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -63,6 +64,7 @@ class LearnScreenTest {
         currentPosition: () -> Int = { position },
         failed: () -> Boolean = { false },
         size: DpSize? = null,
+        fontScale: Float = 1f,
     ) {
         val input = mutableStateOf(typed)
         compose.setRewordlyContent {
@@ -98,12 +100,19 @@ class LearnScreenTest {
             if (size == null) {
                 content()
             } else {
-                DeviceConfigurationOverride(
-                    DeviceConfigurationOverride.ForcedSize(size),
-                    content,
-                )
+                DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size)) {
+                    DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale), content)
+                }
             }
         }
+    }
+
+    @Test
+    fun narrowWindowWithLargeTextKeepsWordAndControlsReachable() {
+        show(size = DpSize(320.dp, 216.dp), fontScale = 2f)
+        compose.onNodeWithText(items.first().word.text).assertIsDisplayed()
+        compose.onNodeWithTag(ANSWER_REMEMBERED_TAG).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(ANSWER_FORGOT_TAG).assertIsDisplayed()
     }
 
     @Test
