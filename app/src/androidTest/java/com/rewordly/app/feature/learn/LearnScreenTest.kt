@@ -12,7 +12,6 @@ import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -280,23 +279,18 @@ class LearnScreenTest {
 
     @Test
     fun typingPanel_acceptsInput_andChecksIt() {
-        show(firstEncounter = false, answerMode = StudyMode.TYPE)
-        val field = compose.onNodeWithText(uiString(R.string.learn_type_hint))
-        field.performScrollTo().performClick()
-        field.performTextInput("plan")
-        val check = compose.onNodeWithText(uiString(R.string.learn_type_check))
-        // The IME animation can still be resizing the window when the text event arrives.
-        val answer = compose.onNodeWithText("plan")
-        compose.waitUntil(timeoutMillis = WAIT_MILLIS) { answer.isDisplayed() && check.isDisplayed() }
-        answer.assertIsDisplayed()
-        check.performClick()
-        compose.onNodeWithText(uiString(R.string.learn_type_hint_letter)).performClick()
+        // Exercise the taller, two-section layout with a fixed viewport above the IME.
+        show(firstEncounter = false, answerMode = StudyMode.TYPE, size = DpSize(320.dp, 360.dp))
+        compose.onNodeWithText(uiString(R.string.learn_type_hint)).performScrollTo().performTextInput("plan")
+        compose.onNodeWithText("plan").assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.learn_type_hint_letter)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(uiString(R.string.learn_type_check)).assertIsDisplayed().performClick()
 
         assertEquals(
             listOf(
                 LearnUiEvent.TypeText("plan"),
-                LearnUiEvent.TypeCheck,
                 LearnUiEvent.TypeHint,
+                LearnUiEvent.TypeCheck,
             ),
             events,
         )
