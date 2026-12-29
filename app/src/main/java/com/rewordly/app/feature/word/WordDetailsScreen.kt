@@ -46,6 +46,8 @@ import com.rewordly.app.domain.model.WordWithProgress
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WordDetailsScreen(
+    onExplain: (String) -> Unit,
+    onCollections: (String) -> Unit,
     onBack: () -> Unit,
     onSearchWord: (String) -> Unit,
     viewModel: WordDetailsViewModel = hiltViewModel(),
@@ -89,6 +91,8 @@ fun WordDetailsScreen(
                 modifier = Modifier.padding(padding),
             )
             is WordDetailsUiState.Content -> WordDetailsContent(
+                onExplain = onExplain,
+                onCollections = onCollections,
                 item = state.item,
                 onSearchWord = onSearchWord,
                 modifier = Modifier.padding(padding),
@@ -98,7 +102,13 @@ fun WordDetailsScreen(
 }
 
 @Composable
-fun WordDetailsContent(item: WordWithProgress, onSearchWord: (String) -> Unit, modifier: Modifier = Modifier) {
+fun WordDetailsContent(
+    item: WordWithProgress,
+    onSearchWord: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onCollections: (String) -> Unit = {},
+    onExplain: (String) -> Unit = {},
+) {
     val word = item.word
     Column(
         modifier = modifier
@@ -117,6 +127,14 @@ fun WordDetailsContent(item: WordWithProgress, onSearchWord: (String) -> Unit, m
                 word = word,
                 isSaved = item.progress.isSaved,
                 isLearned = item.progress.status == WordStatus.LEARNED,
+            )
+            com.rewordly.app.core.ui.components.SecondaryButton(
+                stringResource(R.string.collections),
+                { onCollections(word.id) },
+            )
+            com.rewordly.app.core.ui.components.SecondaryButton(
+                stringResource(R.string.tutor_explain),
+                { onExplain(word.id) },
             )
             if (word.definition.isNotBlank()) {
                 SectionCard(title = stringResource(R.string.learn_definition)) {

@@ -24,12 +24,16 @@ data class VocabularyBackup(
     val reviewLog: List<BackupReviewLog> = emptyList(),
     val activity: List<BackupDay> = emptyList(),
     val settings: BackupSettings? = null,
+    val collections: List<BackupCollection> = emptyList(),
 ) {
     companion object {
         /** Bump only together with a migration that keeps older backups readable. */
         const val CURRENT_SCHEMA_VERSION = 1
     }
 }
+
+@Serializable
+data class BackupCollection(val id: String, val name: String, val wordIds: List<String>)
 
 @Serializable
 data class BackupWord(
@@ -90,6 +94,7 @@ data class BackupReviewLog(
     val durationMs: Long? = null,
     val intervalBefore: Int = 0,
     val intervalAfter: Int = 0,
+    val skill: String? = null,
 )
 
 @Serializable

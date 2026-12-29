@@ -38,6 +38,7 @@ class OfflineReviewRepository @Inject constructor(
             durationMs = submission.durationMs,
             intervalBefore = submission.previousIntervalDays,
             intervalAfter = submission.newState.intervalDays,
+            skill = submission.skill,
         )
         val applied = reviewLogDao.record(log, restoreOnDuplicate = false) { row ->
             val current = row?.toDomain() ?: WordProgress(wordId = submission.wordId)

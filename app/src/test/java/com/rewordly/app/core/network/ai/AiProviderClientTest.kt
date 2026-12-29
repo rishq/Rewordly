@@ -33,6 +33,19 @@ import org.junit.Test
  * the applied headers, unwrapping the vendor envelope, the status mapping and the fallback decision.
  */
 class AiProviderClientTest {
+    @Test
+    fun tutorRequiresOwnKeyAndReadsDialogueFromProviderEnvelope() = runTest {
+        val settings = com.rewordly.app.testing.FakeAiSettingsRepository()
+        val tutor = com.rewordly.app.data.repository.TutorRepository(settings, client())
+        assertEquals(AppError.AiNotConfigured, (tutor.ask(prompt) as AppResult.Failure).error)
+        assertTrue(sent.isEmpty())
+        val ai = com.rewordly.app.domain.model.AiSettings(provider = AiProvider.OPENAI, apiKey = "test")
+        val ready = com.rewordly.app.testing.FakeAiSettingsRepository(ai)
+        enqueue(200, openAiResponses("""{"text":"Hi"}"""))
+        val result = com.rewordly.app.data.repository.TutorRepository(ready, client()).ask(prompt)
+        assertEquals("Hi", (result as AppResult.Success).data.text)
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
     private val prompt = AiPromptBuilder.Prompt(system = "SYSTEM", user = "USER")
 

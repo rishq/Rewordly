@@ -54,7 +54,24 @@ interface DataTransferDao {
         allProgress(),
         allReviewLogs(),
         allActivity(),
+        allCollections(),
+        allMemberships(),
     )
+
+    @Query("SELECT * FROM collections")
+    suspend fun allCollections(): List<WordCollection>
+
+    @Query("SELECT * FROM collection_words")
+    suspend fun allMemberships(): List<Membership>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCollections(rows: List<WordCollection>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMemberships(rows: List<Membership>)
+
+    @Query("DELETE FROM collections")
+    suspend fun clearCollections()
 
     // ------------------------------------------------------------------ reads
 
@@ -176,6 +193,8 @@ interface DataTransferDao {
         progress: List<WordProgressEntity>,
         reviewLogs: List<ReviewLogEntity>,
         activity: List<DailyActivityEntity>,
+        collections: List<WordCollection>,
+        links: List<Membership>,
     ): RestoreWriteResult {
         val written = writeImport(
             newWords = newWords,
@@ -186,6 +205,8 @@ interface DataTransferDao {
         val progressRestored = if (progress.isEmpty()) 0 else insertProgress(progress).count { it != IGNORED_ROW }
         val historyRestored = if (reviewLogs.isEmpty()) 0 else insertReviewLogs(reviewLogs).count { it != IGNORED_ROW }
         if (activity.isNotEmpty()) insertActivity(activity)
+        insertCollections(collections)
+        insertMemberships(links)
         return RestoreWriteResult(
             wordsAdded = written.added,
             wordsUpdated = written.replaced,
@@ -205,7 +226,10 @@ interface DataTransferDao {
         progress: List<WordProgressEntity>,
         reviewLogs: List<ReviewLogEntity>,
         activity: List<DailyActivityEntity>,
+        collections: List<WordCollection>,
+        links: List<Membership>,
     ): RestoreWriteResult {
+        clearCollections()
         clearReviewLogs()
         clearProgress()
         clearExamples()
@@ -213,6 +237,8 @@ interface DataTransferDao {
         clearActivity()
         val added = insertWords(words).count { it != IGNORED_ROW }
         insertExamples(examples)
+        insertCollections(collections)
+        insertMemberships(links)
         val progressRestored = if (progress.isEmpty()) 0 else insertProgress(progress).count { it != IGNORED_ROW }
         val historyRestored = if (reviewLogs.isEmpty()) 0 else insertReviewLogs(reviewLogs).count { it != IGNORED_ROW }
         if (activity.isNotEmpty()) insertActivity(activity)
@@ -235,4 +261,6 @@ data class TransferSnapshot(
     val progress: List<WordProgressEntity>,
     val logs: List<ReviewLogEntity>,
     val activity: List<DailyActivityEntity>,
+    val collections: List<WordCollection>,
+    val links: List<Membership>,
 )

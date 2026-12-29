@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.Call
@@ -47,10 +48,18 @@ class AiProviderClient @Inject constructor(
         model: String,
         apiKey: String,
         prompt: AiPromptBuilder.Prompt,
-    ): AppResult<GenerationResponseDto> {
+    ): AppResult<GenerationResponseDto> = request(provider, model, apiKey, prompt, GenerationResponseDto.serializer())
+
+    suspend fun <T> request(
+        provider: AiProvider,
+        model: String,
+        apiKey: String,
+        prompt: AiPromptBuilder.Prompt,
+        serializer: KSerializer<T>,
+    ): AppResult<T> {
         val outcome = attemptWithFallback(provider, model, apiKey, prompt)
         return when (outcome) {
-            is Attempt.Body -> decode(outcome.text)
+            is Attempt.Body -> decode(outcome.text, serializer)
             is Attempt.Failed -> AppResult.Failure(outcome.error)
             is Attempt.EndpointMissing -> AppResult.Failure(
                 AppError.ProviderRejected(provider.displayName, outcome.status, outcome.detail),
@@ -81,17 +90,18 @@ class AiProviderClient @Inject constructor(
     }
 
     /** Parsing runs off the caller's thread: the envelope walk and the decode both scale with the body size. */
-    private suspend fun decode(text: String): AppResult<GenerationResponseDto> = withContext(Dispatchers.Default) {
-        val raw = AiResponseParser.extractJsonObject(text)
-            ?: return@withContext AppResult.Failure(AppError.InvalidResponse("no json object in the answer"))
-        try {
-            AppResult.Success(json.decodeFromString(GenerationResponseDto.serializer(), raw))
-        } catch (e: SerializationException) {
-            AppResult.Failure(AppError.InvalidResponse("malformed json", e))
-        } catch (e: IllegalArgumentException) {
-            AppResult.Failure(AppError.InvalidResponse("malformed json", e))
+    private suspend fun <T> decode(text: String, serializer: KSerializer<T>): AppResult<T> =
+        withContext(Dispatchers.Default) {
+            val raw = AiResponseParser.extractJsonObject(text)
+                ?: return@withContext AppResult.Failure(AppError.InvalidResponse("no json object in the answer"))
+            try {
+                AppResult.Success(json.decodeFromString(serializer, raw))
+            } catch (e: SerializationException) {
+                AppResult.Failure(AppError.InvalidResponse("malformed json", e))
+            } catch (e: IllegalArgumentException) {
+                AppResult.Failure(AppError.InvalidResponse("malformed json", e))
+            }
         }
-    }
 
     private suspend fun attempt(
         provider: AiProvider,

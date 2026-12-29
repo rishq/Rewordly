@@ -7,6 +7,7 @@ import com.rewordly.app.core.database.entity.ReviewLogEntity
 import com.rewordly.app.core.database.entity.WordEntity
 import com.rewordly.app.core.database.entity.WordExampleEntity
 import com.rewordly.app.core.database.entity.WordProgressEntity
+import com.rewordly.app.domain.model.BackupCollection
 import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.DuplicateKind
 import com.rewordly.app.domain.model.DuplicatePolicy
@@ -280,6 +281,18 @@ class OfflineDataManagementRepositoryTest {
         assertEquals(0, restored.wordsAdded)
         assertEquals(0, restored.wordsUpdated)
         assertEquals(1, dao.words.value.size)
+    }
+
+    @Test
+    fun mergingCollectionsMapsMembersToExistingLocalWords() = runTest {
+        seedWord("local", text = "apple")
+        val backup = backupJson("""{"id":"other","text":"Apple","translation":"яблоко"}""")
+            .copy(collections = listOf(BackupCollection("a", "Fruit", listOf("other"))))
+        repeat(2) { repository.restoreBackup(backup, RestoreStrategy.MERGE).value() }
+        assertEquals("local", dao.allMemberships().single().wordId)
+        assertEquals("Fruit", dao.allCollections().single().name)
+        repository.restoreBackup(backup, RestoreStrategy.REPLACE).value()
+        assertEquals("other", dao.allMemberships().single().wordId)
     }
 
     @Test

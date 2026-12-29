@@ -25,19 +25,36 @@ import com.rewordly.app.core.navigation.HomeRoute
 import com.rewordly.app.core.navigation.NotificationDestination
 import com.rewordly.app.core.navigation.OnboardingRoute
 import com.rewordly.app.core.navigation.TopLevelDestination
+import com.rewordly.app.core.navigation.WordDetailsRoute
 import com.rewordly.app.core.notifications.NotificationNavigationBus
 import com.rewordly.app.domain.usecase.StartDestination
+import com.rewordly.app.feature.add.AddWordSheet
 
 @Composable
 fun RewordlyApp(
     notificationNavigation: NotificationNavigationBus,
     startDestination: StartDestination,
     navController: NavHostController = rememberNavController(),
+    shared: String? = null,
+    dismissShared: () -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentTopLevel = TopLevelDestination.entries.firstOrNull { currentDestination.isOn(it) }
     val pending by notificationNavigation.pending.collectAsStateWithLifecycle()
+
+    if (shared != null && !currentDestination.isTransientStart()) {
+        androidx.compose.runtime.key(shared) {
+            AddWordSheet(
+                initialWord = shared,
+                onDismiss = dismissShared,
+                onOpenWord = {
+                    dismissShared()
+                    navController.navigate(WordDetailsRoute(it))
+                },
+            )
+        }
+    }
 
     // Applied once the host is past the splash/onboarding, so a notification tap cannot land on a
     // screen that is about to be replaced and cannot be applied twice.

@@ -22,8 +22,11 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): RewordlyDatabase =
         Room.databaseBuilder(context, RewordlyDatabase::class.java, RewordlyDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
+
+    @Provides
+    fun provideCollectionDao(db: RewordlyDatabase) = db.collectionDao()
 
     @Provides
     fun provideWordDao(db: RewordlyDatabase): WordDao = db.wordDao()

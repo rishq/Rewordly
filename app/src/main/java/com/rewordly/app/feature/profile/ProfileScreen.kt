@@ -135,10 +135,27 @@ private fun ProfileContent(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
+            val weekly = overview.weekly
+            SectionCard(title = stringResource(R.string.week_title)) {
+                Text(stringResource(R.string.week_comparison, weekly.actions, weekly.previous))
+                Award(Icons.Filled.CheckCircle, R.string.week_days, weekly.days, 4)
+                Award(Icons.Filled.Star, R.string.week_actions, weekly.actions, 50)
+                Text(stringResource(R.string.week_record, weekly.record))
+                weekly.forecast?.let { Text(stringResource(R.string.week_forecast, it)) }
+                val freeze = when {
+                    overview.streak.frozen -> R.string.freeze_used
+                    overview.streak.freezeReady -> R.string.freeze_ready
+                    else -> R.string.freeze_hint
+                }
+                Text(stringResource(freeze))
+            }
             SectionCard(title = stringResource(R.string.practice_awards)) {
                 Award(Icons.Filled.Star, R.string.practice_first, overview.practiceCount, 1)
                 Award(Icons.Filled.EmojiEvents, R.string.practice_fifty, overview.practiceCount, 50)
                 Award(Icons.Filled.LocalFireDepartment, R.string.practice_week, overview.streak.longest, 7)
+                Award(Icons.Filled.Star, R.string.skill_audio, weekly.skills["LISTEN"] ?: 0, 10)
+                Award(Icons.Filled.Star, R.string.skill_gap, weekly.skills["GAP"] ?: 0, 10)
+                Award(Icons.Filled.Star, R.string.skill_speech, weekly.skills["SPEAK"] ?: 0, 10)
                 Text(
                     stringResource(R.string.practice_rule, XP_PER_CARD),
                     style = MaterialTheme.typography.bodySmall,

@@ -21,6 +21,8 @@ import com.rewordly.app.domain.usecase.ReviewHistoryCalculator
 import com.rewordly.app.domain.usecase.ReviewQueueBuilder
 import com.rewordly.app.domain.usecase.ReviewStatisticsCalculator
 import com.rewordly.app.domain.usecase.ReviewTotals
+import com.rewordly.app.domain.usecase.recentGraduations
+import com.rewordly.app.domain.usecase.weeklyReport
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,7 +65,10 @@ class DefaultProgressRepository @Inject constructor(
     // Group once per log change, independent of progress updates (views, favourites, goals).
     private val grouped = calendar.flatMapLatest { (today, zone) ->
         reviewLogDao.observeSince(historyStart(today)).map { rows ->
-            today to ReviewHistoryCalculator.byDay(rows.map { it.toDomain() }, zone)
+            val log = rows.map { it.toDomain() }
+            val since = today.minusDays(29).atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            Triple(today, ReviewHistoryCalculator.byDay(log, zone), recentGraduations(log, since, end))
         }
     }.shareIn(scope, sharing, replay = 1)
 
@@ -91,12 +96,16 @@ class DefaultProgressRepository @Inject constructor(
                 fromDay = "0001-01-01",
                 toDay = today.toStorageKey(),
             ),
-            daysFor(today),
-            reviewLogDao.observeOlderTimes(historyStart(today)).distinctUntilChanged().map { times ->
+            grouped.filter { it.first == today },
+            combine(
+                reviewLogDao.observeOlderTimes(historyStart(today)).distinctUntilChanged(),
+                reviewLogDao.skills(),
+            ) { times, skills ->
                 val zone = timeProvider.zone()
-                times.size to times.mapTo(mutableSetOf()) { ReviewHistoryCalculator.localDate(it, zone) }
+                val older = times.groupingBy { ReviewHistoryCalculator.localDate(it, zone) }.eachCount()
+                Triple(times.size, older, skills.associate { it.skill to it.total })
             },
-        ) { counts, totals, legacy, days, (olderCount, olderDates) ->
+        ) { counts, totals, legacy, (_, days, graduated), (olderCount, older, skills) ->
             val (goal, totalWords) = totals
             val byDay = ReviewHistoryCalculator.activity(days, legacy.map { it.toDomain() })
                 .associateBy { it.date }
@@ -110,7 +119,10 @@ class DefaultProgressRepository @Inject constructor(
                 reviewedToday = reviewedToday,
                 savedWords = counts.saved,
                 totalWords = totalWords,
-                streak = computeStreak(byDay.values.toList(), today, olderDates),
+                streak = computeStreak(byDay.values.toList(), today, older.keys),
+                weekly = weeklyReport(today, byDay.values, graduated).let {
+                    it.copy(record = maxOf(it.record, older.values.maxOrNull() ?: 0), skills = skills)
+                },
                 practiceCount = olderCount + days.sumOf { it.activity },
                 activity = (CHART_WINDOW_DAYS - 1 downTo 0).map { offset ->
                     val date = today.minusDays(offset.toLong())

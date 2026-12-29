@@ -3,6 +3,23 @@ package com.rewordly.app.core.database
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE review_log ADD COLUMN skill TEXT")
+        db.execSQL("CREATE TABLE collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+        db.execSQL(
+            """
+            CREATE TABLE collection_words (
+                collectionId TEXT NOT NULL, wordId TEXT NOT NULL, PRIMARY KEY(collectionId, wordId),
+                FOREIGN KEY(collectionId) REFERENCES collections(id) ON DELETE CASCADE,
+                FOREIGN KEY(wordId) REFERENCES words(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX index_collection_words_wordId ON collection_words(wordId)")
+    }
+}
+
 /** v1 -> v2: word definitions, per-word view counters and a real daily activity table. */
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {

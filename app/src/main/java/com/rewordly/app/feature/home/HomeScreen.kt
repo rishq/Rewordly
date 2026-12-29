@@ -51,6 +51,7 @@ import com.rewordly.app.feature.ai.AiEntryCard
 
 @Composable
 fun HomeScreen(
+    onTrain: (String) -> Unit,
     onContinueLearning: () -> Unit,
     onOpenWord: (String) -> Unit,
     onOpenSaved: () -> Unit,
@@ -68,6 +69,7 @@ fun HomeScreen(
                 modifier = Modifier.padding(padding),
             )
             is HomeUiState.Success -> HomeContent(
+                onTrain = onTrain,
                 state = state,
                 contentPadding = padding,
                 onContinueLearning = onContinueLearning,
@@ -82,6 +84,7 @@ fun HomeScreen(
 
 @Composable
 private fun HomeContent(
+    onTrain: (String) -> Unit,
     state: HomeUiState.Success,
     contentPadding: PaddingValues,
     onContinueLearning: () -> Unit,
@@ -128,6 +131,12 @@ private fun HomeContent(
                 continueEnabled = overview.totalWords > overview.wordsLearned || overview.wordsDueToday > 0,
                 modifier = listItemMotion(),
             )
+        }
+        item(key = "training") {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
+                SecondaryButton(stringResource(R.string.train_quick), { onTrain("quick") }, Modifier.weight(1f))
+                SecondaryButton(stringResource(R.string.train_title), { onTrain("") }, Modifier.weight(1f))
+            }
         }
         if (state.showPlacementPrompt) {
             item(key = "placement") {
@@ -181,6 +190,7 @@ private fun HomeContent(
                 )
             }
             item(key = "weakHint") {
+                SecondaryButton(stringResource(R.string.train_errors), { onTrain("errors") })
                 Text(
                     text = stringResource(R.string.home_weak_words_hint),
                     style = MaterialTheme.typography.bodyMedium,

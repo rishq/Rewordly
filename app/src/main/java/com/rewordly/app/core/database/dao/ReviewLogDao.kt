@@ -12,6 +12,25 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ReviewLogDao {
+    @Query(
+        """
+        SELECT skill, COUNT(*) AS total FROM review_log
+        WHERE kind = 'REVIEW' AND quality >= 3 AND skill IS NOT NULL GROUP BY skill
+        """,
+    )
+    fun skills(): Flow<List<SkillTotal>>
+
+    @Query(
+        """
+        SELECT word_id FROM review_log
+        WHERE kind = 'REVIEW' AND quality < 3 AND reviewed_at >= :since
+        GROUP BY word_id
+        ORDER BY CASE WHEN :frequent THEN COUNT(*) ELSE 0 END DESC, MAX(reviewed_at) DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun mistakes(since: Long, frequent: Boolean, limit: Int): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLog(log: ReviewLogEntity): Long
 
@@ -53,3 +72,5 @@ interface ReviewLogDao {
 }
 
 data class ReviewLogTotals(val total: Int, val correct: Int, val qualitySum: Int)
+
+data class SkillTotal(val skill: String, val total: Int)

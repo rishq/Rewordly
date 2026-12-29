@@ -153,6 +153,24 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate5To6_preservesWordWhenRemovingOneOfItsCollections() {
+        helper.createDatabase(TEST_DB, 5).apply {
+            insertWord(this, "kept")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 6, true, MIGRATION_5_6)
+        db.execSQL("PRAGMA foreign_keys=ON")
+        db.execSQL("INSERT INTO collections VALUES ('a','Travel'),('b','Work')")
+        db.execSQL("INSERT INTO collection_words VALUES ('a','kept'),('b','kept')")
+        db.execSQL("DELETE FROM collections WHERE id='a'")
+        db.query("SELECT collectionId FROM collection_words JOIN words ON wordId=words.id").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("b", it.getString(0))
+            assertEquals(1, it.count)
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test"
     }

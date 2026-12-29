@@ -39,6 +39,7 @@ fun PronunciationButton(
     label: String? = null,
     language: LearningLanguage = LearningLanguage.DEFAULT,
     engine: PronunciationEngine = LocalPronunciationEngine.current,
+    onUnavailable: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val speakingText by engine.speakingText.collectAsStateWithLifecycle()
@@ -52,7 +53,9 @@ fun PronunciationButton(
         if (isSpeaking) {
             engine.stop()
         } else {
-            scope.launch { engine.speak(text, language) }
+            scope.launch {
+                if (!engine.speak(text, language)) onUnavailable()
+            }
         }
     }
 

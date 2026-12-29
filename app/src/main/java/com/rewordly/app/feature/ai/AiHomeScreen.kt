@@ -45,6 +45,7 @@ import com.rewordly.app.domain.model.UsageInfo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiHomeScreen(
+    onTutor: () -> Unit,
     onBack: () -> Unit,
     onOpenMode: (GenerationMode) -> Unit,
     onOpenHistory: () -> Unit,
@@ -68,6 +69,7 @@ fun AiHomeScreen(
         },
     ) { padding ->
         AiHomeContent(
+            onTutor = onTutor,
             usage = usage,
             ai = ai,
             onOpenMode = onOpenMode,
@@ -85,6 +87,7 @@ fun AiHomeContent(
     onOpenMode: (GenerationMode) -> Unit,
     onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
+    onTutor: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -104,6 +107,7 @@ fun AiHomeContent(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            SecondaryButton(stringResource(R.string.tutor_title), onTutor, Modifier.fillMaxWidth())
             ModeCard(
                 icon = Icons.Outlined.Topic,
                 title = stringResource(R.string.ai_action_topic),

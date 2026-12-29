@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,14 +49,20 @@ class AndroidTtsPronunciationEngine @Inject constructor(
 
     override suspend fun speak(text: String, language: LearningLanguage): Boolean {
         if (text.isBlank()) return false
-        return runCatching {
+        return try {
             ready.await()
             val result = tts.setLanguage(Locale.forLanguageTag(language.tag))
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) return false
             _speakingText.value = text
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, text)
-            true
-        }.getOrDefault(false)
+            val accepted = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, text) == TextToSpeech.SUCCESS
+            if (!accepted) finish(text)
+            accepted
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            finish(text)
+            false
+        }
     }
 
     override fun stop() {

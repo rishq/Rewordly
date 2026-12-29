@@ -304,6 +304,7 @@ private fun StudyWord(
                 word = state.current.word,
                 revealed = state.revealed,
                 englishFirst = state.isFirstEncounter,
+                showWordInfo = state.showWordInfo,
                 cardHeight = cardHeight,
                 saved = state.current.progress.isSaved,
                 onToggleSaved = { onEvent(LearnUiEvent.ToggleSaved) },

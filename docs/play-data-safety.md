@@ -1,27 +1,27 @@
 # Play Console: Data safety mapping
 
-How each Data Safety form answer maps to the code. Fill the console form exactly as below.
+Check the release configuration and provider retention terms before submitting the form.
 
-## Data collected — No
+## Data sent on request
 
-The form asks what data the app **collects** (i.e. transmits off the device). Rewordly sends only
-the text of a word you explicitly look up, and only to fulfil that request:
+Dictionary lookups send the requested word. Sharing text into Rewordly opens an editable form.
+AI tutoring sends target words, level, UI language and up to 12 conversation turns to the
+configured provider when requested. Review the user-generated content category for those requests.
+Pronunciation opens the system speech recognizer, which may process audio online. The app receives
+text alternatives and does not record or store microphone audio.
 
 - `Web browsing` / `App interactions` — **No**: no analytics, no trackers, no advertising SDKs
   (verified: zero such dependencies in `gradle/libs.versions.toml`).
 - `User identifiers` — **No**: requests carry no account or device identifier.
-- The word text itself is ephemeral request data, not "collected" user data under Play's
-  definition, because it is not stored by the receiving service on our behalf and is not used for
-  profiling.
 
-## Data shared — No
+## Third parties
 
-No data is shared with third parties for advertising, analytics or any other purpose.
+No data is shared for advertising or analytics. See the service list in `privacy-policy.md`.
 
 **Android Auto Backup.** Enabled by default (`allowBackup=true`, `fullBackupOnly=true`,
 `data_extraction_rules.xml`). It copies the Room database, DataStore and app files into the *user's own*
 Google Drive account; Rewordly never receives those copies and cannot read them. This is a Google
-device service, not developer-side collection, so it does not change the answers above. Users can opt
+device service. Users can opt
 out in Settings → Data → Cloud backup (`RewordlyBackupAgent` skips `onFullBackup()` when off).
 
 ## Security practices

@@ -165,10 +165,19 @@ class LearnScreenTest {
         compose.onNodeWithText(items[0].word.text, useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /** Transcription, audio and sentences are on the card before anything is revealed. */
     @Test
-    fun theCard_showsHowTheWordSoundsAndHowItIsUsedRightAway() {
+    fun reviewHidesPronunciationAndCompleteExamples() {
         show(firstEncounter = false, revealed = false)
+        val word = items[0].word
+        compose.onNodeWithText(word.pronunciation, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(uiString(R.string.action_listen)).assertDoesNotExist()
+        compose.onNodeWithText(word.examples.first().text, substring = true, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun newCardShowsPronunciationAndCompleteExamples() {
+        show(firstEncounter = true, revealed = false)
         val word = items[0].word
         compose.onNodeWithText(word.pronunciation, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(uiString(R.string.action_listen)).performScrollTo().assertIsDisplayed()

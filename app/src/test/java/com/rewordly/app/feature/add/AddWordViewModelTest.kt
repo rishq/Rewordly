@@ -37,6 +37,18 @@ class AddWordViewModelTest {
     }
 
     @Test
+    fun recreatingSameDeliveryPreservesEditedWordButNewDeliveryResetsIt() {
+        val vm = viewModel()
+        val first = AddWordEvent.Started("real", "first")
+        vm.onEvent(first)
+        vm.onEvent(AddWordEvent.WordChanged("really"))
+        vm.onEvent(first)
+        assertEquals("really", vm.uiState.value.word)
+        vm.onEvent(AddWordEvent.Started("real", "second"))
+        assertEquals("real", vm.uiState.value.word)
+    }
+
+    @Test
     fun startsFromTheWordTheUserWasAlreadySearchingFor() {
         val viewModel = viewModel()
 

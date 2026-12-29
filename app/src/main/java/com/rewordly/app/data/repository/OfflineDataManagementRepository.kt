@@ -5,8 +5,10 @@ import com.rewordly.app.core.common.AppResult
 import com.rewordly.app.core.common.IdProvider
 import com.rewordly.app.core.common.TimeProvider
 import com.rewordly.app.core.database.dao.DataTransferDao
+import com.rewordly.app.core.database.dao.Membership
 import com.rewordly.app.core.database.dao.RestoreWriteResult
 import com.rewordly.app.core.database.dao.SQLITE_BIND_LIMIT
+import com.rewordly.app.core.database.dao.WordCollection
 import com.rewordly.app.core.database.entity.DailyActivityEntity
 import com.rewordly.app.core.database.entity.PopulatedWord
 import com.rewordly.app.core.database.entity.ReviewLogEntity
@@ -18,6 +20,7 @@ import com.rewordly.app.data.local.applyTo
 import com.rewordly.app.data.local.toBackup
 import com.rewordly.app.data.local.toDomain
 import com.rewordly.app.data.local.toEntity
+import com.rewordly.app.domain.model.BackupCollection
 import com.rewordly.app.domain.model.BackupDecodeResult
 import com.rewordly.app.domain.model.BackupIssue
 import com.rewordly.app.domain.model.BackupPreview
@@ -166,7 +169,9 @@ class OfflineDataManagementRepository @Inject constructor(
     override suspend fun exportBackup(): AppResult<PreparedBackup> = onIo {
         val snapshot = dao.backupSnapshot()
         val examplesByWord = snapshot.examples.groupBy { it.wordId }
+        val members = snapshot.links.groupBy({ it.collectionId }, { it.wordId })
         val backup = VocabularyBackup(
+            collections = snapshot.collections.map { BackupCollection(it.id, it.name, members[it.id].orEmpty()) },
             schemaVersion = VocabularyBackup.CURRENT_SCHEMA_VERSION,
             createdAt = timeProvider.nowMillis(),
             appVersion = BuildConfig.VERSION_NAME,
@@ -223,9 +228,19 @@ class OfflineDataManagementRepository @Inject constructor(
         val progress = backup.progress.filter { it.wordId in wordIds }.map { it.toEntity() }
         val reviewLogs = backup.reviewLog.filter { it.wordId in wordIds }.map { it.toEntity() }
         val activity = backup.activity.map { it.toEntity() }
+        val collections = backup.collections.map { WordCollection(it.id, it.name) }
+        val links = backup.collections.flatMap { group -> group.wordIds.map { Membership(group.id, it) } }
         val written = when (strategy) {
-            RestoreStrategy.REPLACE -> dao.restoreReplace(words, examples, progress, reviewLogs, activity)
-            RestoreStrategy.MERGE -> mergeBackup(words, examples, progress, reviewLogs, activity)
+            RestoreStrategy.REPLACE -> dao.restoreReplace(
+                words,
+                examples,
+                progress,
+                reviewLogs,
+                activity,
+                collections,
+                links,
+            )
+            RestoreStrategy.MERGE -> mergeBackup(words, examples, progress, reviewLogs, activity, collections, links)
         }
         // DataStore cannot participate in Room's transaction. Report a partial restore explicitly.
         val preferences = backup.settings
@@ -256,6 +271,8 @@ class OfflineDataManagementRepository @Inject constructor(
         progress: List<WordProgressEntity>,
         reviewLogs: List<ReviewLogEntity>,
         activity: List<DailyActivityEntity>,
+        collections: List<WordCollection>,
+        links: List<Membership>,
     ): RestoreWriteResult {
         val existingById = words.map { it.id }
             .chunked(SQLITE_BIND_LIMIT)
@@ -274,7 +291,11 @@ class OfflineDataManagementRepository @Inject constructor(
             }
         }
         val insertedIds = newWords.mapTo(hashSetOf()) { it.id }
+        val aliases = words.filterNot { it.id in keptIds }
+            .associate { it.id to existingByText.getValue(WordKeys.normalize(it.text)) }
         return dao.restoreMerge(
+            collections = collections,
+            links = links.map { it.copy(wordId = aliases[it.wordId] ?: it.wordId) },
             newWords = newWords,
             newExamples = examples.filter { it.wordId in insertedIds },
             updatedWords = emptyList(),

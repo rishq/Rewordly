@@ -44,6 +44,7 @@ import com.rewordly.app.core.ui.motionTween
 import com.rewordly.app.core.ui.theme.Dimens
 import com.rewordly.app.core.ui.theme.RewordlyTextStyles
 import com.rewordly.app.domain.model.Word
+import com.rewordly.app.domain.usecase.gapExample
 
 /**
  * The card face. A word in progress is shown as its Russian translation with the English word hidden,
@@ -55,6 +56,7 @@ internal fun StudyCard(
     word: Word,
     revealed: Boolean,
     englishFirst: Boolean,
+    showWordInfo: Boolean,
     cardHeight: Dp,
     saved: Boolean,
     onToggleSaved: () -> Unit,
@@ -117,9 +119,20 @@ internal fun StudyCard(
                         }
                     }
                 }
-                // Everything useful about the word is on the card from the first glance: how it is written,
-                // how it sounds and the sentences it appears in. Nothing here waits for a reveal.
-                WordInfo(word = word)
+                if (showWordInfo) {
+                    WordInfo(word = word)
+                } else {
+                    remember(word) { word.gapExample() }?.let { example ->
+                        var hint by remember(word) { mutableStateOf(false) }
+                        if (hint) {
+                            ExampleSentence(example, showTranslation = false)
+                        } else {
+                            androidx.compose.material3.TextButton(onClick = { hint = true }) {
+                                Text(stringResource(R.string.learn_example))
+                            }
+                        }
+                    }
+                }
             }
             // Saving and the full entry are one overflow menu in the corner, not two buttons on the screen.
             CardOverflowMenu(
@@ -134,7 +147,7 @@ internal fun StudyCard(
     }
 }
 
-/** The English word. Its transcription, audio and examples live in [WordInfo] so they show up front. */
+/** The English word; transcription, audio and examples live in [WordInfo]. */
 @Composable
 private fun EnglishFace(word: Word) {
     Text(
@@ -145,7 +158,7 @@ private fun EnglishFace(word: Word) {
     )
 }
 
-/** Transcription, a play button and the word's sentences — all visible before the user reveals anything. */
+/** Shown immediately on new words, or after revealing a review. */
 @Composable
 private fun WordInfo(word: Word) {
     val colors = MaterialTheme.colorScheme

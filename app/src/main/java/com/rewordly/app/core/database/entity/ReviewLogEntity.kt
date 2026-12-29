@@ -36,4 +36,5 @@ data class ReviewLogEntity(
     @ColumnInfo(name = "duration_ms") val durationMs: Long?,
     @ColumnInfo(name = "interval_before") val intervalBefore: Int,
     @ColumnInfo(name = "interval_after") val intervalAfter: Int,
+    val skill: String? = null,
 )

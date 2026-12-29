@@ -44,7 +44,12 @@ import com.rewordly.app.feature.add.AddWordSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SavedScreen(onBack: () -> Unit, onOpenWord: (String) -> Unit, viewModel: SavedViewModel = hiltViewModel()) {
+fun SavedScreen(
+    onBack: () -> Unit,
+    onOpenWord: (String) -> Unit,
+    onCollections: () -> Unit,
+    viewModel: SavedViewModel = hiltViewModel(),
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddWord by remember { mutableStateOf(false) }
     Scaffold(
@@ -60,6 +65,9 @@ fun SavedScreen(onBack: () -> Unit, onOpenWord: (String) -> Unit, viewModel: Sav
                     }
                 },
                 actions = {
+                    androidx.compose.material3.TextButton(onClick = onCollections) {
+                        Text(stringResource(R.string.collections))
+                    }
                     IconButton(onClick = { showAddWord = true }) {
                         Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.add_word_action))
                     }

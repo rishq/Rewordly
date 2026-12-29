@@ -151,6 +151,14 @@ class BackupCodec @Inject constructor(private val json: Json) {
             if (word.id.isBlank() || !ids.add(word.id)) return BackupIssue.UNREADABLE
             if (word.examples.any { it.id.isNotBlank() && !examples.add(it.id) }) return BackupIssue.UNREADABLE
         }
+        if (backup.collections.hasDuplicates { it.id } || backup.collections.any { collection ->
+                collection.id.isBlank() || collection.id.length > 100 ||
+                    collection.name.isBlank() || collection.name.length > 60 ||
+                    collection.wordIds.hasDuplicates { it } || collection.wordIds.any { it !in ids }
+            }
+        ) {
+            return BackupIssue.UNREADABLE
+        }
         if (backup.progress.hasDuplicates { it.wordId } || backup.activity.hasDuplicates { it.day } ||
             backup.reviewLog.hasDuplicates { Triple(it.sessionId, it.wordId, it.kind) }
         ) {

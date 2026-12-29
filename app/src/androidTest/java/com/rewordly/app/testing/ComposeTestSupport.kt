@@ -12,12 +12,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class FakePronunciationEngine : PronunciationEngine {
+class FakePronunciationEngine(private val available: Boolean = true) : PronunciationEngine {
     private val _speakingText = MutableStateFlow<String?>(null)
     override val speakingText: StateFlow<String?> = _speakingText.asStateFlow()
     val spoken = mutableListOf<String>()
 
     override suspend fun speak(text: String, language: LearningLanguage): Boolean {
+        if (!available) return false
         spoken += text
         _speakingText.value = text
         return true

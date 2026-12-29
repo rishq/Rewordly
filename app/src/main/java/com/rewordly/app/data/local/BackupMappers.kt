@@ -109,6 +109,7 @@ fun BackupProgress.toEntity(): WordProgressEntity = WordProgressEntity(
 )
 
 fun ReviewLogEntity.toBackup(): BackupReviewLog = BackupReviewLog(
+    skill = skill,
     wordId = wordId,
     sessionId = sessionId,
     kind = kind,
@@ -120,6 +121,7 @@ fun ReviewLogEntity.toBackup(): BackupReviewLog = BackupReviewLog(
 )
 
 fun BackupReviewLog.toEntity(): ReviewLogEntity = ReviewLogEntity(
+    skill = skill,
     wordId = wordId,
     sessionId = sessionId,
     kind = kind,

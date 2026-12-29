@@ -1,9 +1,11 @@
 package com.rewordly.app
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rewordly.app.domain.model.UserSettings
 import com.rewordly.app.domain.repository.SettingsRepository
+import com.rewordly.app.domain.usecase.GenerationInputRules
 import com.rewordly.app.domain.usecase.InitializeAppUseCase
 import com.rewordly.app.domain.usecase.StartDestination
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,10 +33,26 @@ sealed interface MainUiState {
 class MainViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     initializeApp: InitializeAppUseCase,
+    private val state: SavedStateHandle,
 ) : ViewModel() {
+    val shared = state.getStateFlow<String?>(SHARED_WORD, null)
+
+    fun receive(value: CharSequence?) {
+        sharedWord(value)?.let { state[SHARED_WORD] = it }
+    }
+
+    fun dismissShared() {
+        state[SHARED_WORD] = null
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         settingsRepository.settings,
         flow { emit(initializeApp()) },
     ) { settings, startDestination -> MainUiState.Ready(settings, startDestination) as MainUiState }
         .stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState.Loading)
 }
+
+internal const val SHARED_WORD = "sharedWord"
+
+internal fun sharedWord(value: CharSequence?): String? =
+    value?.toString()?.trim()?.takeIf { it.length in 1..GenerationInputRules.MAX_WORD }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -73,8 +74,8 @@ fun AddWordSheet(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // The sheet is composed afresh on every open, so this is the only place the state is reset.
-    LaunchedEffect(Unit) { viewModel.onEvent(AddWordEvent.Started(initialWord)) }
+    val delivery = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    LaunchedEffect(delivery) { viewModel.onEvent(AddWordEvent.Started(initialWord, delivery)) }
 
     /**
      * The sheet closes itself before it is taken off the screen. Removing it while the closing

@@ -11,6 +11,9 @@ data object HomeRoute
 @Serializable
 data object LearnRoute
 
+@Serializable
+data class TrainingRoute(val start: String = "", val collectionId: String = "")
+
 /** [query] pre-fills the search field, e.g. when opening a related word. */
 @Serializable
 data class SearchRoute(val query: String = "")
@@ -20,6 +23,9 @@ data object ProfileRoute
 
 @Serializable
 data object SavedRoute
+
+@Serializable
+data class CollectionsRoute(val wordId: String = "")
 
 @Serializable
 data object SettingsRoute
@@ -37,6 +43,9 @@ data object HistoryRoute
 
 @Serializable
 data object AiHomeRoute
+
+@Serializable
+data class TutorRoute(val wordId: String = "")
 
 /** [mode] is a GenerationMode name. */
 @Serializable

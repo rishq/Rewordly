@@ -2,7 +2,9 @@ package com.rewordly.app.testing
 
 import com.rewordly.app.core.database.dao.DataTransferDao
 import com.rewordly.app.core.database.dao.ImportWriteResult
+import com.rewordly.app.core.database.dao.Membership
 import com.rewordly.app.core.database.dao.RestoreWriteResult
+import com.rewordly.app.core.database.dao.WordCollection
 import com.rewordly.app.core.database.dao.WordKeyRow
 import com.rewordly.app.core.database.entity.DailyActivityEntity
 import com.rewordly.app.core.database.entity.ReviewLogEntity
@@ -22,6 +24,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * there fails the same way Room would.
  */
 class FakeDataTransferDao : DataTransferDao {
+    private val groups = mutableMapOf<String, WordCollection>()
+    private val members = mutableSetOf<Membership>()
+    override suspend fun allCollections() = groups.values.toList()
+    override suspend fun allMemberships() = members.toList()
+    override suspend fun insertCollections(rows: List<WordCollection>) {
+        rows.forEach { groups.putIfAbsent(it.id, it) }
+    }
+
+    override suspend fun insertMemberships(rows: List<Membership>) {
+        members.addAll(rows)
+    }
+
+    override suspend fun clearCollections() {
+        groups.clear()
+        members.clear()
+    }
+
     val words = MutableStateFlow<List<WordEntity>>(emptyList())
     val examples = MutableStateFlow<List<WordExampleEntity>>(emptyList())
     val progress = MutableStateFlow<List<WordProgressEntity>>(emptyList())
@@ -195,11 +214,15 @@ class FakeDataTransferDao : DataTransferDao {
         progress: List<WordProgressEntity>,
         reviewLogs: List<ReviewLogEntity>,
         activity: List<DailyActivityEntity>,
+        collections: List<WordCollection>,
+        links: List<Membership>,
     ): RestoreWriteResult = transaction {
         val written = writeImport(newWords, newExamples, updatedWords, updatedExamples)
         val progressRestored = if (progress.isEmpty()) 0 else insertProgress(progress).count { it != IGNORED }
         val historyRestored = if (reviewLogs.isEmpty()) 0 else insertReviewLogs(reviewLogs).count { it != IGNORED }
         if (activity.isNotEmpty()) insertActivity(activity)
+        insertCollections(collections)
+        insertMemberships(links)
         RestoreWriteResult(
             wordsAdded = written.added,
             wordsUpdated = written.replaced,
@@ -214,6 +237,8 @@ class FakeDataTransferDao : DataTransferDao {
         progress: List<WordProgressEntity>,
         reviewLogs: List<ReviewLogEntity>,
         activity: List<DailyActivityEntity>,
+        collections: List<WordCollection>,
+        links: List<Membership>,
     ): RestoreWriteResult = transaction {
         clearReviewLogs()
         clearProgress()
@@ -225,6 +250,9 @@ class FakeDataTransferDao : DataTransferDao {
         val progressRestored = if (progress.isEmpty()) 0 else insertProgress(progress).count { it != IGNORED }
         val historyRestored = if (reviewLogs.isEmpty()) 0 else insertReviewLogs(reviewLogs).count { it != IGNORED }
         if (activity.isNotEmpty()) insertActivity(activity)
+        clearCollections()
+        insertCollections(collections)
+        insertMemberships(links)
         RestoreWriteResult(
             added,
             wordsUpdated = 0,

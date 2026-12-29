@@ -42,9 +42,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        // Android copies intent extras into SavedStateHandle. Only accept validated SEND/PROCESS_TEXT data.
+        intent.removeExtra(SHARED_WORD)
         super.onCreate(savedInstanceState)
         // Injected by super.onCreate(), so the intent can be handed over right away.
         consumeNotificationIntent(intent)
+        if (savedInstanceState == null) receiveText(intent)
         // Keep the system splash until preferences are loaded so theme/language never flicker.
         splashScreen.setKeepOnScreenCondition { viewModel.uiState.value is MainUiState.Loading }
 
@@ -85,7 +88,10 @@ class MainActivity : AppCompatActivity() {
                     // Nothing is drawn until the destination is known - the system splash covers the wait,
                     // so there is exactly one splash and one logo.
                     ready?.let {
+                        val shared by viewModel.shared.collectAsStateWithLifecycle()
                         RewordlyApp(
+                            shared = shared,
+                            dismissShared = viewModel::dismissShared,
                             notificationNavigation = notificationNavigation,
                             startDestination = it.startDestination,
                         )
@@ -100,9 +106,22 @@ class MainActivity : AppCompatActivity() {
      * so this reuses the existing instance instead of stacking a second one.
      */
     override fun onNewIntent(intent: Intent) {
+        intent.removeExtra(SHARED_WORD)
         super.onNewIntent(intent)
         setIntent(intent)
         consumeNotificationIntent(intent)
+        receiveText(intent)
+    }
+
+    private fun receiveText(intent: Intent) {
+        if (intent.type != "text/plain" || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val key = when (intent.action) {
+            Intent.ACTION_SEND -> Intent.EXTRA_TEXT
+            Intent.ACTION_PROCESS_TEXT -> Intent.EXTRA_PROCESS_TEXT
+            else -> return
+        }
+        viewModel.receive(intent.getCharSequenceExtra(key))
+        intent.removeExtra(key)
     }
 
     private fun consumeNotificationIntent(intent: Intent?) {

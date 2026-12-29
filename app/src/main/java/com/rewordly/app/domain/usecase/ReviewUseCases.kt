@@ -21,6 +21,7 @@ class SubmitReviewAnswerUseCase @Inject constructor(
         sessionId: String,
         rating: ReviewRating,
         durationMs: Long?,
+        skill: String? = null,
     ): AppResult<ReviewSubmitResult> {
         val progress = when (val result = reviewRepository.getProgress(wordId)) {
             is AppResult.Success -> result.data
@@ -37,6 +38,7 @@ class SubmitReviewAnswerUseCase @Inject constructor(
                 durationMs = durationMs?.coerceAtLeast(0),
                 previousIntervalDays = progress.intervalDays,
                 newState = newState,
+                skill = skill,
             ),
         )
     }

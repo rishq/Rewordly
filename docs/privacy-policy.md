@@ -1,9 +1,15 @@
 # Privacy Policy / Политика конфиденциальности
 
-_Last updated / Обновлено: 2026-10-18. Applies to Rewordly for Android ("the app")._
+_Last updated / Обновлено: 2026-12-29. Applies to Rewordly for Android ("the app")._
 _Действует для Android-приложения Rewordly («приложение»)._
 
 ## English
+
+Shared text opens an editable form. Lookup starts when you submit it. Speaking practice uses
+the Android speech service, which may process audio online. Rewordly does not save recordings.
+When you request a story, explanation or dialogue, the selected AI provider receives your
+level, interface language, target words, scenario and recent dialogue turns as applicable.
+Rewordly keeps the conversation in memory. The provider’s own data policy applies.
 
 **What the app does.** Rewordly is a vocabulary trainer. Your words, progress, review history and
 settings are stored on your device (Room database + DataStore) and, unless you disable it, in your
@@ -48,6 +54,13 @@ from anyone, including children.
 **Contact.** Open an issue at https://github.com/rishq/Rewordly.
 
 ## Русский
+
+Полученный через «Поделиться» текст можно отредактировать до отправки на перевод.
+При проверке произношения системная служба Android может обрабатывать звук онлайн.
+Rewordly не сохраняет записи. При запросе истории, объяснения или диалога выбранному
+ИИ-провайдеру передаются уровень, язык интерфейса, целевые слова и, для диалога, сценарий
+и последние реплики. Переписка остаётся в оперативной памяти приложения. На стороне
+провайдера действуют его правила обработки данных.
 
 **Что делает приложение.** Rewordly — тренажёр словарного запаса. Слова, прогресс, история
 повторений и настройки хранятся на устройстве (база Room + DataStore) и, если вы это не отключили,

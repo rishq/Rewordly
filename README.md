@@ -11,7 +11,7 @@
   <img alt="Rewordly — Learn English, one card at a time" src="docs/images/banner.svg">
 </picture>
 
-Native Android app for learning English vocabulary through contextual cards (STEP 1: foundation + UI on local mock data).
+Native Android app for learning English vocabulary through contextual cards and practice sessions.
 
 <p align="center">
   <img width="100%" alt="Rewordly — Главная and Карточки screens" src="docs/images/screens-row.png">
@@ -42,6 +42,19 @@ Native Android app for learning English vocabulary through contextual cards (STE
   `LEARNED` and leaves regular practice. A missed review brings it back.
 - Each new batch uses the configured session length. Scheduled reviews due by the end of today
   come first, including learned words. New and in-progress cards fill the remaining slots.
+
+## More ways to practice
+
+- **Practice** on Home offers short sessions, mixed exercises, fill-in-the-blank, listening, speaking,
+  confusing pairs and mistake review. Speaking compares Android speech recognition with the word.
+  Pairs have their own score and do not change vocabulary progress.
+- **Collections** are managed in Saved. Open word details to add a word to one or more collections.
+  Share a word or short phrase from Android to open an editable lookup form.
+- **AI stories, conversations and explanations** use the provider and personal key configured in Settings.
+  Start learning five words to generate a story. Only explicit requests send text to the provider.
+- The profile compares this week with the same days last week. Seven consecutive active days protect
+  one missed day without adding XP. The 30-day estimate uses the recent pace of five successful recalls
+  in a row and requires at least three active days spanning a week.
 
 ## Data transfers
 

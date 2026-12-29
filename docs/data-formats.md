@@ -1,5 +1,9 @@
 # Import / export / backup formats
 
+Full backups can contain `collections` (id, name, wordIds) and an optional `skill` on review
+entries. Older backups open with no collections. Merge preserves existing names and combines
+membership by collection ID, mapping duplicate words to local IDs. Replace resets collections.
+
 Rewordly reads and writes files only through the Android Storage Access Framework (SAF). The app
 never asks for a storage permission and never sends a file anywhere: import, export and backup are
 entirely local operations.

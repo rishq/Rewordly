@@ -68,6 +68,7 @@ sealed interface LearnUiState {
          * ("did you remember it?"), so the two answers need different wording.
          */
         val isFirstEncounter: Boolean get() = current.progress.isUntouched
+        val showWordInfo: Boolean get() = isFirstEncounter || revealed || typeMismatch
         val expectedAnswer: String get() = current.answerFor(isFirstEncounter)
 
         /**

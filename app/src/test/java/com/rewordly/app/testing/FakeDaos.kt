@@ -29,6 +29,13 @@ import kotlinx.coroutines.flow.map
 
 /** In-memory stand-ins for the Room DAOs, so repository logic can be tested on the JVM. */
 class FakeWordDao(words: List<Word> = emptyList()) : WordDao {
+    override suspend fun exampleIds(language: String, limit: Int) =
+        examples.value.map { it.wordId }.distinct().take(limit)
+
+    override suspend fun alternatives(language: String, translations: List<String>) =
+        entities.value.filter { it.translation in translations }
+            .map { com.rewordly.app.core.database.dao.TranslationRow(it.text, it.translation) }
+
     val entities = MutableStateFlow<List<WordEntity>>(emptyList())
     val examples = MutableStateFlow<List<WordExampleEntity>>(emptyList())
     val progress = MutableStateFlow<List<WordProgressEntity>>(emptyList())
@@ -183,6 +190,16 @@ class FakeReviewLogDao(
     private val progress: MutableStateFlow<List<WordProgressEntity>> = MutableStateFlow(emptyList()),
 ) : ReviewLogDao {
     val logs = MutableStateFlow<List<ReviewLogEntity>>(emptyList())
+
+    override fun skills() = logs.map { list ->
+        list.filter { it.kind == "REVIEW" && it.quality >= 3 }.mapNotNull { it.skill }.groupingBy { it }
+            .eachCount().map { com.rewordly.app.core.database.dao.SkillTotal(it.key, it.value) }
+    }
+
+    override suspend fun mistakes(since: Long, frequent: Boolean, limit: Int) = logs.value
+        .filter { it.kind == "REVIEW" && it.quality < 3 && it.reviewedAt >= since }
+        .sortedByDescending { it.reviewedAt }.groupBy { it.wordId }.entries
+        .sortedByDescending { if (frequent) it.value.size else 0 }.take(limit).map { it.key }
 
     override suspend fun insertLog(log: ReviewLogEntity): Long {
         val duplicate = logs.value.any {

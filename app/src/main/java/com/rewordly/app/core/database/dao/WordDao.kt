@@ -13,6 +13,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WordDao {
+    @Query(
+        """
+        SELECT id FROM words WHERE language = :language AND id IN (SELECT word_id FROM word_examples)
+        ORDER BY RANDOM() LIMIT :limit
+        """,
+    )
+    suspend fun exampleIds(language: String, limit: Int): List<String>
+
+    @Query("SELECT text, translation FROM words WHERE language = :language AND translation IN (:translations)")
+    suspend fun alternatives(language: String, translations: List<String>): List<TranslationRow>
+
     @Query("SELECT COUNT(*) FROM words")
     suspend fun count(): Int
 
@@ -106,6 +117,8 @@ interface WordDao {
 }
 
 data class WordKeyRow(val id: String, val text: String)
+
+data class TranslationRow(val text: String, val translation: String)
 
 data class StudyCandidate(
     val id: String,

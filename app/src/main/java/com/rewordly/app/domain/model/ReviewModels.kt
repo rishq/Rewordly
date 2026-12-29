@@ -65,6 +65,7 @@ data class ReviewSubmission(
     val durationMs: Long?,
     val previousIntervalDays: Int,
     val newState: ReviewState,
+    val skill: String? = null,
 )
 
 sealed interface ReviewSubmitResult {

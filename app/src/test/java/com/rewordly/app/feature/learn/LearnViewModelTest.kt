@@ -70,6 +70,15 @@ class LearnViewModelTest {
     // ---- session ----
 
     @Test
+    fun reviewingDoesNotExposeExamplesBeforeReveal() = runTest {
+        wordsAlreadyInProgress()
+        val vm = viewModel()
+        assertFalse(vm.content().showWordInfo)
+        vm.onEvent(LearnUiEvent.SelectMode(StudyMode.SEE))
+        assertTrue(vm.content().showWordInfo)
+    }
+
+    @Test
     fun session_sizeFollowsTheDailyGoal() = runTest {
         val content = viewModel().content()
         assertEquals(3, content.total)

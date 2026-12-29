@@ -31,6 +31,17 @@ data class Streak(
     val longest: Int = 0,
     /** Last day with at least one learning action, or null when there is none. */
     val lastActiveDate: LocalDate? = null,
+    val freezeReady: Boolean = false,
+    val frozen: Boolean = false,
+)
+
+data class WeeklyReport(
+    val actions: Int = 0,
+    val previous: Int = 0,
+    val days: Int = 0,
+    val record: Int = 0,
+    val forecast: Int? = null,
+    val skills: Map<String, Int> = emptyMap(),
 )
 
 data class ProgressOverview(
@@ -48,6 +59,7 @@ data class ProgressOverview(
     /** Oldest first, ending with today. */
     val activity: List<DailyProgress>,
     val practiceCount: Int = 0,
+    val weekly: WeeklyReport = WeeklyReport(),
 ) {
     val xp: Int get() = practiceCount * XP_PER_CARD
     val level: Int get() = 1 + xp / XP_PER_LEVEL

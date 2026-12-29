@@ -56,7 +56,7 @@ data class AddWordUiState(
 
 sealed interface AddWordEvent {
     /** The sheet was opened, optionally with the word the user was already searching for. */
-    data class Started(val word: String) : AddWordEvent
+    data class Started(val word: String, val delivery: String? = null) : AddWordEvent
 
     data class WordChanged(val value: String) : AddWordEvent
 
@@ -75,6 +75,7 @@ class AddWordViewModel @Inject constructor(
     val uiState: StateFlow<AddWordUiState> = _uiState.asStateFlow()
 
     private var job: Job? = null
+    private var lastDelivery: String? = null
 
     init {
         viewModelScope.launch {
@@ -85,6 +86,8 @@ class AddWordViewModel @Inject constructor(
     fun onEvent(event: AddWordEvent) {
         when (event) {
             is AddWordEvent.Started -> {
+                if (event.delivery != null && lastDelivery == event.delivery) return
+                lastDelivery = event.delivery
                 job?.cancel()
                 update { AddWordUiState(word = event.word.trim(), isOnline = isOnline) }
             }
