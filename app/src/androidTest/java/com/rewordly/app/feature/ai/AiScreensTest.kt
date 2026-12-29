@@ -83,8 +83,8 @@ class AiScreensTest {
         compose.setRewordlyContent {
             AiHomeContent(UsageInfo(remainingRequests = 12, dailyUsed = 8, dailyLimit = 20), AiSettings(), {}, {})
         }
-        compose.onNodeWithText(uiString(R.string.ai_usage_remaining, 12)).assertIsDisplayed()
-        compose.onNodeWithText(uiString(R.string.ai_usage_daily, 8, 20)).assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.ai_usage_remaining, 12)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(uiString(R.string.ai_usage_daily, 8, 20)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(uiString(R.string.ai_usage_monthly, 1, 2)).assertDoesNotExist()
     }
 
@@ -99,6 +99,7 @@ class AiScreensTest {
             )
         }
         compose.onNodeWithText(uiString(R.string.ai_provider_notice_own, AiProvider.OPENAI.displayName))
+            .performScrollTo()
             .assertIsDisplayed()
         compose.onNodeWithText(uiString(R.string.ai_provider_notice)).assertDoesNotExist()
     }
