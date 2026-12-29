@@ -57,6 +57,7 @@ internal fun StudyCard(
     revealed: Boolean,
     englishFirst: Boolean,
     showWordInfo: Boolean,
+    compact: Boolean,
     cardHeight: Dp,
     saved: Boolean,
     onToggleSaved: () -> Unit,
@@ -64,13 +65,14 @@ internal fun StudyCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val minHeight = if (compact) cardHeight else cardHeight.coerceAtLeast(Dimens.vocabularyCardMinHeight)
     val background = remember(colors) {
         Brush.verticalGradient(listOf(colors.primaryContainer, colors.surfaceContainerLowest))
     }
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = cardHeight),
+            .heightIn(min = minHeight),
         shape = MaterialTheme.shapes.extraLarge,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = Dimens.cardElevation),
     ) {
@@ -78,12 +80,24 @@ internal fun StudyCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = cardHeight)
+                    .heightIn(min = minHeight)
                     .background(background)
-                    .padding(Dimens.cardPadding),
+                    .padding(
+                        horizontal = if (compact) Dimens.buttonHeight else Dimens.cardPadding,
+                        vertical = if (compact) Dimens.spaceSm else Dimens.cardPadding,
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd, Alignment.CenterVertically),
             ) {
+                if (compact) {
+                    Text(
+                        text = if (englishFirst) word.text else word.translation.text,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    return@Column
+                }
                 if (englishFirst) {
                     EnglishFace(word)
                 } else {

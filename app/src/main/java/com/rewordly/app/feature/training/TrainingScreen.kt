@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -28,10 +31,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.rewordly.app.R
 import com.rewordly.app.core.audio.LocalPronunciationEngine
+import com.rewordly.app.core.ui.components.AnswerInputGroup
 import com.rewordly.app.core.ui.components.LoadingState
 import com.rewordly.app.core.ui.components.PrimaryButton
 import com.rewordly.app.core.ui.components.PronunciationButton
@@ -48,7 +54,7 @@ fun TrainingScreen(onBack: () -> Unit, vm: TrainingViewModel = hiltViewModel()) 
     Scaffold { padding ->
         key(vm.source, vm.index, cards != null) {
             Column(
-                Modifier.fillMaxSize().padding(padding).imePadding().wrapContentWidth()
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().wrapContentWidth()
                     .widthIn(max = Dimens.maxContentWidth)
                     .verticalScroll(rememberScrollState()).padding(Dimens.screenPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
@@ -205,19 +211,31 @@ private fun ExerciseCard(card: Exercise, vm: TrainingViewModel) {
             )
         }
     } else {
-        OutlinedTextField(
-            value = typed,
-            onValueChange = { typed = it },
-            label = { Text(stringResource(R.string.learn_type_hint)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        PrimaryButton(
-            stringResource(R.string.learn_type_check),
-            { vm.answer(card, typed.trim().equals(card.english.trim(), true), skill) },
-            Modifier.fillMaxWidth(),
-            enabled = typed.isNotBlank() && !vm.busy,
-        )
+        val keyboard = LocalSoftwareKeyboardController.current
+        val canCheck = typed.isNotBlank() && !vm.busy
+        val check = {
+            if (canCheck) {
+                keyboard?.hide()
+                vm.answer(card, typed.trim().equals(card.english.trim(), true), skill)
+            }
+        }
+        AnswerInputGroup(spacing = Dimens.spaceMd) { field ->
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                label = { Text(stringResource(R.string.learn_type_hint)) },
+                singleLine = true,
+                modifier = field,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { check() }),
+            )
+            PrimaryButton(
+                stringResource(R.string.learn_type_check),
+                check,
+                Modifier.fillMaxWidth(),
+                enabled = canCheck,
+            )
+        }
     }
     if (!pair && !fallback && card.mode != TrainingMode.RECALL && card.choices.size > 1) {
         SecondaryButton(

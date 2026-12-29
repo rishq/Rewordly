@@ -1,17 +1,23 @@
 package com.rewordly.app.feature.learn
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -76,6 +82,8 @@ class LearnScreenTest {
             }
             val content: @androidx.compose.runtime.Composable () -> Unit = {
                 LearnContent(
+                    // A forced size already represents the space above the keyboard.
+                    modifier = if (size == null) Modifier else Modifier.consumeWindowInsets(WindowInsets.ime),
                     state = LearnUiState.Content(
                         session = session.copy(currentPosition = index),
                         items = items,
@@ -243,6 +251,30 @@ class LearnScreenTest {
             type.assertIsDisplayed()
             options.assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun typingInShortWindow_keepsFieldAndCheckButtonFullyVisible() {
+        show(firstEncounter = false, answerMode = StudyMode.TYPE, size = DpSize(320.dp, 216.dp))
+        val field = compose.onNode(hasSetTextAction())
+        field.performScrollTo().performTextInput("plan")
+        val check = compose.onNodeWithText(uiString(R.string.learn_type_check))
+        for (item in listOf(field, check)) {
+            val node = item.fetchSemanticsNode()
+            assertEquals(node.toString(), node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+            item.assertIsDisplayed()
+        }
+        check.performClick()
+        assertEquals(LearnUiEvent.TypeCheck, events.last())
+    }
+
+    @Test
+    fun keyboardSend_checksAnswerOnce() {
+        show(firstEncounter = false, answerMode = StudyMode.TYPE)
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("plan")
+        field.performImeAction()
+        assertEquals(listOf(LearnUiEvent.TypeText("plan"), LearnUiEvent.TypeCheck), events)
     }
 
     @Test

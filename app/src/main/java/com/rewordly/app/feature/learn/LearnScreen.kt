@@ -22,10 +22,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rewordly.app.R
+import com.rewordly.app.core.ui.components.AnswerInputGroup
 import com.rewordly.app.core.ui.components.EmptyState
 import com.rewordly.app.core.ui.components.LoadingState
 import com.rewordly.app.core.ui.components.PracticeBar
@@ -244,8 +248,11 @@ fun LearnContent(
                 modifier = Modifier.widthIn(max = Dimens.maxContentWidth).padding(top = Dimens.spaceSm),
             )
         }
+        // Choose the layout before applying IME insets so opening the keyboard keeps the same focused field.
+        val layout = Modifier.imePadding()
         if (wide) {
             Row(
+                modifier = layout,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -254,12 +261,12 @@ fun LearnContent(
             }
         } else if (maxHeight < 300.dp) {
             val scroll = key(state.cardKey) { rememberScrollState() }
-            Column(Modifier.verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(layout.verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
                 card(Modifier)
                 controls()
             }
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(layout, horizontalAlignment = Alignment.CenterHorizontally) {
                 card(Modifier.weight(1f))
                 controls()
             }
@@ -267,6 +274,7 @@ fun LearnContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StudyWord(
     state: LearnUiState.Content,
@@ -305,6 +313,7 @@ private fun StudyWord(
                 revealed = state.revealed,
                 englishFirst = state.isFirstEncounter,
                 showWordInfo = state.showWordInfo,
+                compact = state.panel == LearnPanel.TYPE && WindowInsets.isImeVisible,
                 cardHeight = cardHeight,
                 saved = state.current.progress.isSaved,
                 onToggleSaved = { onEvent(LearnUiEvent.ToggleSaved) },
@@ -373,7 +382,7 @@ private fun CardWithPanel(
         }.single().measure(constraints.copy(minHeight = 0))
         val gap = minOf(controls.height, Dimens.spaceSm.roundToPx())
         val available = if (bounded) viewport - (controls.height + gap).toDp() else 0.dp
-        val height = available.coerceAtLeast(Dimens.vocabularyCardMinHeight)
+        val height = available.coerceAtLeast(0.dp)
         val face = subcompose("card") { card(height) }.single().measure(constraints.copy(minHeight = 0))
         layout(constraints.maxWidth, face.height + gap + controls.height) {
             face.placeRelative((constraints.maxWidth - face.width) / 2, 0)
@@ -454,16 +463,15 @@ private fun ModeButton(
 @Composable
 private fun LearnTypingPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
-    Column(
-        modifier = Modifier
-            .widthIn(max = Dimens.maxContentWidth)
-            .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
-    ) {
+    val check: () -> Unit = {
+        onEvent(LearnUiEvent.TypeCheck)
+        keyboard?.hide()
+    }
+    AnswerInputGroup(spacing = Dimens.spaceSm, modifier = Modifier.widthIn(max = Dimens.maxContentWidth)) { field ->
         OutlinedTextField(
             value = state.typed,
             onValueChange = { onEvent(LearnUiEvent.TypeText(it)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = field,
             placeholder = {
                 val hint = if (state.isFirstEncounter) R.string.learn_translation_hint else R.string.learn_type_hint
                 Text(stringResource(hint))
@@ -472,12 +480,7 @@ private fun LearnTypingPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent
             shape = MaterialTheme.shapes.large,
             isError = state.typeMismatch,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(
-                onSend = {
-                    onEvent(LearnUiEvent.TypeCheck)
-                    keyboard?.hide()
-                },
-            ),
+            keyboardActions = KeyboardActions(onSend = { check() }),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -491,10 +494,7 @@ private fun LearnTypingPanel(state: LearnUiState.Content, onEvent: (LearnUiEvent
             PrimaryButton(
                 text = stringResource(R.string.learn_type_check),
                 icon = Icons.Outlined.Check,
-                onClick = {
-                    onEvent(LearnUiEvent.TypeCheck)
-                    keyboard?.hide()
-                },
+                onClick = check,
                 modifier = Modifier.weight(1f),
             )
         }
